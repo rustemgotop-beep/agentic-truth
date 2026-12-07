@@ -28,7 +28,7 @@ class State(TypedDict, total=False):
     assumptions: List[str]
     sympy_code: str
     sympy_result: str
-    sympy_status: Literal["success", "failed"]
+    sympy_status: Literal["success", "failed", "skipped"]
     proof_graph: Dict[str, List]
 
     # 3. Поля Skeptic Agent (Member 3)

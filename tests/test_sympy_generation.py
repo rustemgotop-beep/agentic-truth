@@ -19,7 +19,7 @@ class TestSympyGeneration(unittest.TestCase):
         self.assertIn("`1`", result["sympy_result"])
         self.assertEqual(result["sympy_status"], "success")
 
-    def test_invalid_code_is_repaired_using_traceback(self):
+    def test_repair_sends_only_diagnostic(self):
         prompts = []
 
         def respond(prompt):
@@ -35,7 +35,7 @@ class TestSympyGeneration(unittest.TestCase):
         self.assertEqual(result["sympy_status"], "success")
         self.assertEqual(result["sympy_code"], "sp.limit(sp.sin(x)/x, x, 0)")
         self.assertEqual(len(prompts), 2)
-        self.assertIn("Traceback (most recent call last)", prompts[1])
+        self.assertNotIn("Traceback", prompts[1])
         self.assertIn("NameError", prompts[1])
         self.assertIn("Предыдущий код: ```python\nsp.limit(sp.sin(x)/missing, x, 0)\n```", prompts[1])
 
@@ -53,7 +53,7 @@ class TestSympyGeneration(unittest.TestCase):
         self.assertEqual(result["sympy_code"], "sp.diff(x**2, x)")
         self.assertEqual(len(prompts), 2)
         self.assertIn(
-            "SecurityError: Использование системных вызовов запрещено, используй только SymPy",
+            "SecurityError: Недопустимая операция",
             prompts[1],
         )
 

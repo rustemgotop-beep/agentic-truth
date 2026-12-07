@@ -7,8 +7,9 @@ from tools.sympy_verifier import SecurityError, SafeSymPyRunner, SymPyASTValidat
 
 
 class TestSymPyASTValidator(unittest.TestCase):
-    def test_only_allowed_imports_pass_validation(self):
-        SymPyASTValidator().visit(ast.parse("import sympy as sp\nfrom math import sqrt"))
+    def test_imports_are_never_needed(self):
+        with self.assertRaises(SecurityError):
+            SymPyASTValidator().visit(ast.parse("import sympy as sp"))
         for code in (
             "import os",
             "import sympy, subprocess",
@@ -38,7 +39,7 @@ class TestSymPyASTValidator(unittest.TestCase):
         with patch("tools.sympy_verifier.eval", create=True) as evaluate:
             with self.assertRaisesRegex(
                 SecurityError,
-                "Использование системных вызовов запрещено, используй только SymPy",
+                "Недопустимая операция",
             ):
                 SafeSymPyRunner.execute_expression("sp.open('secret')", raise_on_error=True)
             evaluate.assert_not_called()
@@ -57,3 +58,16 @@ class TestSymPyASTValidator(unittest.TestCase):
             SafeSymPyRunner.execute_expression("```python\nsp.diff(x**2, x)\n```"),
             (True, "2*x"),
         )
+
+    def test_false_unknown_and_unsafe_expressions(self):
+        from tools.sympy_verifier import run_model_verification
+        for expr in ("1 == 2", "x == y", "sp.sympify('x')", "sp.plot(x)", "2**10000000", "sp.nan"):
+            with self.subTest(expr=expr):
+                self.assertEqual(run_model_verification("test", expr)["status"], "failed")
+        self.assertEqual(run_model_verification("test", "2+2 == 4")["status"], "success")
+        self.assertEqual(run_model_verification("unknown")["status"], "skipped")
+
+    def test_timeout_is_a_failure(self):
+        import subprocess
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("worker", 8)):
+            self.assertFalse(SafeSymPyRunner.execute_expression("x")[0])
