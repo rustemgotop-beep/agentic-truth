@@ -1,4 +1,5 @@
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from unittest.mock import patch
 from langchain_core.runnables import RunnableLambda
 from agents.prover.evidence import build_evidence
@@ -28,3 +29,40 @@ class TestEvidence(unittest.TestCase):
         self.assertIn("левое разностное отношение", out["pro_evidence"])
         self.assertTrue(out["proof_unavailable"])
         self.assertEqual(out["sympy_status"], "skipped")
+
+    def test_revision_receives_feedback_and_stops_without_approval(self):
+        import json
+        from contextlib import ExitStack
+
+        attempts = []
+
+        def prover(prompt):
+            text = prompt.to_string()
+            if "по символьным вычислениям" in text:
+                return "sp.diff(x**2, x)"
+            if "Теорема для декомпозиции" in text:
+                return "- Непрерывность"
+            attempts.append(text)
+            return "Шаг 1. Черновик [1]"
+
+        def judge(prompt):
+            return json.dumps(dict(verdict="REVISE", confidence_score=0.6,
+                                   review_summary="Проверить границу", recommendations="Обосновать переход"))
+
+        responses = {
+            "orchestrator": lambda _: '{"sub_queries":["Ролль"]}',
+            "prover": prover,
+            "skeptic": lambda _: '{"gaps":["Пропущено условие"],"summary":"Пробел"}',
+            "judge": judge,
+        }
+        with ExitStack() as stack:
+            for role, respond in responses.items():
+                stack.enter_context(patch(f"agents.{role}.agent.get_gigachat_llm",
+                                          return_value=RunnableLambda(respond)))
+            result = graph.invoke({"query": "Теорема Ролля"})
+        self.assertEqual(len(attempts), 2)
+        for detail in ("Пропущено условие", "Обосновать переход", "Черновик"):
+            self.assertIn(detail, attempts[-1])
+        self.assertEqual(result["iteration"], 2)
+        self.assertEqual(result["verdict"], "INCONCLUSIVE")
+        self.assertEqual(result["proof_graph"]["metadata"]["cited_sources"], [1])

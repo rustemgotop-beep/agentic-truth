@@ -6,6 +6,7 @@
 3. Работу узла skeptic_node и генерацию структурированного отчета con_evidence.
 """
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from agents.skeptic import skeptic_node, _get_catalog_counterexample, _parse_skeptic_json
 from core.state import State
 

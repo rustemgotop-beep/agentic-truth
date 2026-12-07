@@ -1,4 +1,5 @@
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from unittest.mock import Mock, patch
 
 from agents.tester import run_benchmark_suite, BENCHMARK_CASES

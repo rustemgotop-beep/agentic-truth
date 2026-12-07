@@ -1,4 +1,5 @@
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from rag.qdrant_store import qdrant_store as store
 
 

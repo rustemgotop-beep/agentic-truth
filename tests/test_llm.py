@@ -1,5 +1,6 @@
 """Проверки параметров инициализации GigaChat."""
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from types import SimpleNamespace
 from unittest.mock import patch
 

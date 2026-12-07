@@ -6,6 +6,7 @@
 3. Надежность парсера JSON.
 """
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from agents.judge import judge_node, judge_router, _parse_judge_json
 from core.state import State
 

@@ -1,4 +1,5 @@
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from pathlib import Path
 from streamlit.testing.v1 import AppTest
 

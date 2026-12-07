@@ -1,5 +1,6 @@
 """Проверка обработки кода SymPy, полученного от LLM."""
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from unittest.mock import patch
 
 from langchain_core.runnables import RunnableLambda

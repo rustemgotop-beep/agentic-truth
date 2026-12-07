@@ -6,6 +6,7 @@
 3. Multi-Query RAG-поиск в базе данных Qdrant со слиянием источников.
 """
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from agents.orchestrator import orchestrator_node, _generate_fallback_plan, _parse_orchestrator_json
 from core.state import State
 

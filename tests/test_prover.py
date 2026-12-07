@@ -6,6 +6,7 @@
 3. Работу всех 3 узлов Prover Subgraph (Decompose -> SymPy -> Synthesize) и сборку Evidence Graph.
 """
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from tools.sympy_verifier import SafeSymPyRunner, run_model_verification
 from agents.prover import (
     prover_subgraph,

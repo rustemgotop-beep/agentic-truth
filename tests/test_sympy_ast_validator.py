@@ -1,6 +1,7 @@
 """Статическая проверка кода, предлагаемого агентом Prover."""
 import ast
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from unittest.mock import patch
 
 from tools.sympy_verifier import SecurityError, SafeSymPyRunner, SymPyASTValidator

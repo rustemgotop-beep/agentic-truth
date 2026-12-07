@@ -7,6 +7,7 @@
 4. Работу гибридного ретривера retrieve_math_knowledge.
 """
 import unittest
+import tests  # Настраивает автономный режим при discovery без -t .
 from rag.qdrant_store import qdrant_store
 from rag.retriever import retrieve_math_knowledge
 from rag.corpus import MATH_SEED_CORPUS
