@@ -1,5 +1,7 @@
 import streamlit as st
 from main import graph
+from core.config import config
+from agents.tester.metrics import percent
 from rag.qdrant_store import qdrant_store
 from agents.tester import run_benchmark_suite, BENCHMARK_CASES
 
@@ -62,7 +64,7 @@ def export_to_latex(query: str, pro_evidence: str, sympy_code: str, verdict: str
 \usepackage{{geometry}}
 \geometry{{margin=2cm}}
 
-\title{{Академическое доказательство: {query}}}
+\title{{Разбор задачи {query}}}
 \author{{Agentic Truth AI (Prover Agent: Григорий Коценко)}}
 \date{{\today}}
 
@@ -85,7 +87,8 @@ with st.sidebar:
     stats = qdrant_store.stats()
     st.metric("Количество теорем в БД", f"{stats['points_count']} теорем")
     st.metric("Размерность эмбеддингов", f"{stats['vector_dimension']} dims")
-    st.caption("Режим: Embedded Local (без внешних зависимостей и Docker)")
+    if stats["read_only"]:
+        st.warning("База занята другим процессом. Доступно только чтение.")
     st.caption("Метрика: Cosine Distance | Char-WB TF-IDF (3-5 n-grams)")
 
     st.divider()
@@ -112,7 +115,7 @@ with st.sidebar:
         new_source = st.text_input("Первоисточник (учебник, автор):")
         new_formula = st.text_input("Формула (LaTeX):")
         new_content = st.text_area("Формулировка и доказательство:")
-        if st.button("Индексировать в Qdrant", type="secondary"):
+        if st.button("Индексировать в Qdrant", type="secondary", disabled=stats["read_only"]):
             if new_title and new_content:
                 added = qdrant_store.add_theorem({
                     "category": new_cat,
@@ -140,6 +143,9 @@ st.markdown(
     "*Е. Рудко* (QA & Benchmark)"
 )
 
+if not config.gigachat_credentials:
+    st.info("Учебный режим без GigaChat. Доступны поиск, примеры и вычисления. Судья воздержится от оценки.")
+
 main_tab1, main_tab2 = st.tabs([
     "Интерактивная верификация теорем",
     "Академический бенчмарк (QA Lead: Евгений Рудко)"
@@ -163,7 +169,7 @@ with main_tab1:
     with col_q2:
         st.write("")
         st.write("")
-        run_btn = st.button("Доказать", type="primary", use_container_width=True)
+        run_btn = st.button("Проверить", type="primary", disabled=not query_input.strip())
 
     if run_btn:
         with st.spinner("Работает мультиагентная система (Orchestrator  ->  Prover Subgraph  ->  Skeptic  ->  Judge)..."):
@@ -179,6 +185,15 @@ with main_tab1:
     active_query = st.session_state.proof_query
 
     if result:
+        verdict = result.get("verdict", "INCONCLUSIVE")
+        display, label = {
+            "ACCEPT": (st.success, "Судья принял ответ"),
+            "REJECT": (st.error, "Судья отклонил утверждение"),
+            "REVISE": (st.warning, "Требуется доработка"),
+            "INCONCLUSIVE": (st.warning, "Недостаточно оснований для вывода"),
+        }.get(verdict, (st.warning, "Неизвестный результат"))
+        display(f"**{verdict}** · {label}")
+        st.write(result.get("judge_feedback", ""))
         tab1, tab2, tab3, tab4, tab5 = st.tabs([
             "Доказательство (Prover Subgraph)",
             "Символьный аудит SymPy",
@@ -188,7 +203,7 @@ with main_tab1:
         ])
 
         with tab1:
-            st.subheader("Строгое аналитическое доказательство")
+            st.subheader("Разбор задачи")
             st.markdown(result.get("pro_evidence", ""))
 
             st.divider()
@@ -198,7 +213,7 @@ with main_tab1:
                     query=active_query,
                     pro_evidence=result.get("pro_evidence", ""),
                     sympy_code=result.get("sympy_code", ""),
-                    verdict=result.get("verdict", "ACCEPT")
+                    verdict=verdict
                 )
                 st.download_button(
                     label="Скачать документ LaTeX (.tex)",
@@ -209,13 +224,13 @@ with main_tab1:
             with col_down2:
                 st.download_button(
                     label="Скачать отчет Markdown (.md)",
-                    data=result.get("pro_evidence", ""),
+                    data=result.get("final_answer", ""),
                     file_name="proof.md",
                     mime="text/markdown"
                 )
 
         with tab2:
-            st.subheader("Формальная символьная верификация (SymPy Tools)")
+            st.subheader("Вспомогательное вычисление SymPy")
             code = result.get("sympy_code", "")
             if code:
                 st.code(code, language="python")
@@ -224,14 +239,8 @@ with main_tab1:
         with tab3:
             st.subheader("Проверка граничных условий и контрпримеры (Skeptic)")
             st.info(result.get("con_evidence", ""))
-            verdict = result.get("verdict", "ACCEPT")
-            if verdict == "ACCEPT":
-                st.success(f"Вердикт Судьи: **{verdict}** (Все условия согласованы на итерации #{result.get('iteration', 1)})")
-            else:
-                st.warning(f"Вердикт Судьи: **{verdict}** (Требуется доработка)")
-
         with tab4:
-            st.subheader("Найденные фрагменты из академических первоисточников")
+            st.subheader("Найденные материалы")
             retrieved = result.get("retrieved_chunks", [])
             if retrieved:
                 for idx, chunk in enumerate(retrieved, 1):
@@ -259,7 +268,7 @@ with main_tab1:
                 st.graphviz_chart(dot_code)
 
                 col1, col2, col3, col4 = st.columns(4)
-                col1.markdown("**Source**: Первоисточники (RAG)")
+                col1.markdown("**Source** · Найденные материалы")
                 col2.markdown("**Evidence**: Условия и доказательство")
                 col3.markdown("**Verification**: Аудит SymPy")
                 col4.markdown("**Claim**: Целевая теорема")
@@ -275,11 +284,7 @@ with main_tab1:
 # ==========================================
 with main_tab2:
     st.subheader("Evaluation Harness & Автоматизированный бенчмарк (QA Lead: Евгений Рудко)")
-    st.markdown(
-        "Комплексный стенд сквозной оценки мультиагентного графа в соответствии с разделом 9 ТЗ.  \n"
-        "Замеряет время ответа (**Latency**), долю корректных символьных вычислений (**SymPy Rate**), "
-        "степень привязки к первоисточникам (**Groundedness**) и строгость арбитража (**Judge Confidence**)."
-    )
+    st.caption("Сравниваем вердикт, найденные материалы и выполненные вычисления с разметкой задач.")
 
     if "benchmark_report" not in st.session_state:
         st.session_state.benchmark_report = None
@@ -290,7 +295,7 @@ with main_tab2:
             "Количество тестовых кейсов для прогона:",
             min_value=1,
             max_value=len(BENCHMARK_CASES),
-            value=min(3, len(BENCHMARK_CASES))
+            value=len(BENCHMARK_CASES)
         )
     with col_b2:
         st.write("")
@@ -310,8 +315,8 @@ with main_tab2:
         m_col1, m_col2, m_col3, m_col4 = st.columns(4)
         m_col1.metric("Тестовых кейсов", f"{m.get('total_cases', 0)} шт.")
         m_col2.metric("Средняя задержка", f"{m.get('avg_latency_sec', 0.0)} с")
-        m_col3.metric("SymPy аудит", f"{m.get('sympy_verification_rate', 0.0)}%")
-        m_col4.metric("Достоверность RAG", f"{m.get('groundedness_rate', 0.0)}%")
+        m_col3.metric("Совпадение вердикта", percent(m["verdict_accuracy"]))
+        m_col4.metric("Нужный материал найден", percent(m["source_hit_rate"]))
 
         st.divider()
         st.subheader("Академический отчет тестирования")
@@ -331,6 +336,8 @@ with main_tab2:
             with st.expander(f"{status_icon} [{res.get('id')}] {res.get('query')} — Вердикт: {res.get('verdict')} ({res.get('latency_sec')}c)"):
                 st.write(f"**Раздел**: {res.get('category')}")
                 st.write(f"**Источников RAG**: {res.get('sources_count')} шт. | **Замечаний Скептика**: {res.get('gaps_count')}")
-                st.write(f"**Уверенность Судьи**: {int(res.get('confidence_score', 0) * 100)}%")
+                st.write("Ожидаемый вердикт", res.get("expected_verdict"))
+                if res.get("error"):
+                    st.error(res["error"])
                 if res.get("sympy_code"):
                     st.code(res.get("sympy_code"), language="python")

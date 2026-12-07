@@ -2,10 +2,15 @@ name: Agentic Truth CI / Evaluation Suite
 
 on:
   push:
-    branches: [ main, master, "feature/**" ]
+    branches: [ main, master, "feature/**", "codex/**" ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+
+env:
+  QDRANT_PATH: ":memory:"
+  GIGACHAT_CREDENTIALS: ""
+  TAVILY_API_KEY: ""
 
 jobs:
   code-quality:
@@ -57,7 +62,6 @@ jobs:
       - name: Run Unit Tests (Qdrant + 5 Agents)
         env:
           PYTHONPATH: .
-          GIGACHAT_CREDENTIALS: ${{ secrets.GIGACHAT_CREDENTIALS }}
         run: |
           python -m unittest discover -s tests -p "test_[!b]*.py" -v
 
