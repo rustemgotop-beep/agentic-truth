@@ -24,5 +24,7 @@ class TestEvidence(unittest.TestCase):
         with patch("core.llm.config", gigachat_credentials=""):
             out = graph.invoke({"query": "Докажи, что каждая непрерывная функция дифференцируема"})
         self.assertEqual(out["verdict"], "INCONCLUSIVE")
-        self.assertNotIn("Ролля", out["pro_evidence"])
+        self.assertEqual(out["retrieved_chunks"][0]["id"], "continuous_nondifferentiable")
+        self.assertIn("левое разностное отношение", out["pro_evidence"])
+        self.assertTrue(out["proof_unavailable"])
         self.assertEqual(out["sympy_status"], "skipped")

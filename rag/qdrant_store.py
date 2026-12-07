@@ -1,3 +1,4 @@
+import re
 import json
 import os
 from pathlib import Path
@@ -119,7 +120,8 @@ class QdrantMathStore:
             return []
 
         with self._lock:
-            query_vec = self.vectorizer.transform([query]).toarray()[0].tolist()
+            topic = re.sub(r"^(?:докажи(?:те)?|верно ли)[,:]?\s+(?:что\s+)?", "", query.strip(), flags=re.I)
+            query_vec = self.vectorizer.transform([topic]).toarray()[0].tolist()
             response = self.client.query_points(
                 collection_name=self.collection_name,
                 query=query_vec,

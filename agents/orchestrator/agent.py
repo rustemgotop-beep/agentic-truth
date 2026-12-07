@@ -43,7 +43,7 @@ def _generate_fallback_plan(query: str, iteration: int) -> Dict[str, Any]:
         task_type = "verify_identity"
 
     sub_queries = [query]
-    hypotheses = ["Утверждение выводимо из аксиом анализа и классических лемм о непрерывности."]
+    hypotheses = []
 
     if "ролл" in q_lower:
         sub_queries.extend([
@@ -81,11 +81,6 @@ def _generate_fallback_plan(query: str, iteration: int) -> Dict[str, Any]:
             "Теорема о дифференцировании интеграла по верхнему пределу"
         ])
         hypotheses.append("Интеграл от непрерывной функции выражается через разность значений любой первообразной.")
-    else:
-        sub_queries.extend([
-            "Непрерывность функций на замкнутом отрезке",
-            "Условия дифференцируемости и теоремы о среднем"
-        ])
 
     return {
         "task_type": task_type,

@@ -1,98 +1,53 @@
-"""
-Evaluation Harness & Benchmark Suite (Евгений Рудко: QA Lead).
-Автоматизированный запуск сквозного тестирования графа мультиагентной системы:
-1. Прогон тестового набора BENCHMARK_CASES через скомпилированный граф LangGraph.
-2. Замер времени выполнения (Latency) и сбор промежуточных артефактов (SymPy, RAG, Skeptic, Judge).
-3. Расчет метрик качества и генерация сводного отчета.
-"""
+"""Сопоставление результата графа с независимой разметкой задач."""
+import ast
 import time
-from typing import List, Dict, Any, Optional
+
 from agents.tester.dataset import BENCHMARK_CASES
 from agents.tester.metrics import compute_evaluation_metrics, format_markdown_report
 
 
-def run_benchmark_suite(
-    graph,
-    cases: Optional[List[Dict[str, Any]]] = None,
-    max_cases: Optional[int] = None
-) -> Dict[str, Any]:
-    """
-    Запускает пакетное тестирование мультиагентного графа.
-    Возвращает детальные логи кейсов, сводные метрики и Markdown-отчет.
-    """
-    test_cases = cases or BENCHMARK_CASES
-    if max_cases and max_cases > 0:
-        test_cases = test_cases[:max_cases]
+def _uses_tool(code, expected):
+    try:
+        nodes = ast.walk(ast.parse(code, mode="eval"))
+    except SyntaxError:
+        return False
+    return any(isinstance(n, ast.Call) and
+               (getattr(n.func, "id", None) or getattr(n.func, "attr", None)) == expected
+               for n in nodes)
 
-    print(f"\n[QA Agent (Евгений Рудко)] Запуск пакета бенчмарков ({len(test_cases)} кейсов)...")
 
-    detailed_results: List[Dict[str, Any]] = []
-
-    for idx, case in enumerate(test_cases, 1):
-        cid = case.get("id", f"case_{idx}")
-        query = case.get("query", "")
-        print(f"\n--- [{idx}/{len(test_cases)}] Тест: '{cid}' | '{query[:50]}' ---")
-
-        start_time = time.time()
+def run_benchmark_suite(graph, cases=None, max_cases=None):
+    selected = BENCHMARK_CASES if cases is None else cases
+    results = []
+    for case in selected[:max_cases]:
+        start = time.perf_counter()
+        row = dict(id=case.get("id", str(len(results))), query=case["query"],
+                   category=case.get("category", ""), expected_verdict=case.get("expected_verdict"),
+                   expected_source=case.get("expected_source"), expected_tool=case.get("expected_tool"))
         try:
-            out = graph.invoke({
-                "query": query,
-                "pro_evidence": "",
-                "con_evidence": "",
-                "final_answer": ""
-            })
-            duration = time.time() - start_time
-            has_sympy = out.get("sympy_status") != "failed" and bool(
-                out.get("sympy_code") and "sp." in str(out.get("sympy_code"))
-            )
-            sources_count = len(out.get("retrieved_chunks", []))
-            gaps_count = len(out.get("logical_gaps", []))
-            verdict = out.get("verdict", "ACCEPT")
-            confidence = float(out.get("confidence_score", 0.90))
-
-            print(f"Результат: Вердикт {verdict} ({int(confidence * 100)}%), SymPy: {has_sympy}, Время: {duration:.2f}c")
-
-            detailed_results.append({
-                "id": cid,
-                "query": query,
-                "category": case.get("category", "Матанализ"),
-                "has_sympy": has_sympy,
-                "sympy_code": out.get("sympy_code", ""),
-                "sources_count": sources_count,
-                "gaps_count": gaps_count,
-                "verdict": verdict,
-                "confidence_score": confidence,
-                "iterations": out.get("iteration", 1),
-                "latency_sec": round(duration, 2),
-                "success": out.get("sympy_status") != "failed"
-            })
-        except Exception as e:
-            duration = time.time() - start_time
-            print(f"Ошибка в кейсе {cid}: {e}")
-            detailed_results.append({
-                "id": cid,
-                "query": query,
-                "category": case.get("category", "Матанализ"),
-                "has_sympy": False,
-                "sources_count": 0,
-                "gaps_count": 0,
-                "verdict": "ERROR",
-                "confidence_score": 0.0,
-                "iterations": 0,
-                "latency_sec": round(duration, 2),
-                "error": str(e),
-                "success": False
-            })
-
-    # Расчет сводных показателей
-    metrics = compute_evaluation_metrics(detailed_results)
-    report_md = format_markdown_report(metrics, detailed_results)
-
-    print("\n[QA Agent] Пакет бенчмарков успешно завершен!")
-    print(f"   Средняя задержка: {metrics.get('avg_latency_sec')} сек. | SymPy: {metrics.get('sympy_verification_rate')}% | Достоверность: {int(metrics.get('avg_confidence_score', 0) * 100)}%")
-
-    return {
-        "results": detailed_results,
-        "metrics": metrics,
-        "report_markdown": report_md
-    }
+            out = graph.invoke({"query": case["query"]})
+        except Exception as exc:
+            out = {}
+            row["error"] = type(exc).__name__
+        chunks = out.get("retrieved_chunks", [])
+        code = out.get("sympy_code", "")
+        verdict = out.get("verdict", "ERROR")
+        computed = out.get("sympy_status") == "success"
+        checks = {}
+        if row["expected_verdict"]:
+            checks["verdict"] = verdict == row["expected_verdict"]
+        if row["expected_source"]:
+            checks["source"] = any(c.get("id") == row["expected_source"] for c in chunks)
+        if row["expected_tool"]:
+            checks["tool"] = computed and _uses_tool(code, row["expected_tool"])
+        row.update(
+            checks=checks, verdict=verdict, sympy_code=code, has_sympy=computed,
+            sources_count=len(chunks), gaps_count=len(out.get("logical_gaps", [])),
+            confidence_score=out.get("confidence_score", 0), iterations=out.get("iteration", 0),
+            latency_sec=round(time.perf_counter() - start, 3),
+            success=bool(checks) and all(checks.values()) and verdict != "ERROR"
+                    and out.get("sympy_status") != "failed",
+        )
+        results.append(row)
+    metrics = compute_evaluation_metrics(results)
+    return dict(results=results, metrics=metrics, report_markdown=format_markdown_report(metrics, results))
