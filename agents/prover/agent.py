@@ -9,6 +9,8 @@ Prover Agent (Григорий Коценко: Proof Prompts + SymPy Tools).
 from typing import Dict, Any, List
 from langgraph.graph import StateGraph, START, END
 from core.state import State
+from agents.prover.offline import lesson, outline
+from agents.prover.evidence import build_evidence
 from core.llm import get_gigachat_llm
 from tools.sympy_verifier import run_model_verification
 from agents.prover.prompts import (
@@ -54,11 +56,8 @@ def decompose_conditions_node(state: State) -> Dict[str, Any]:
             for line in text.splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
-        if not assumptions:
-            assumptions = ["Функция непрерывна на отрезке", "Условия на границах выполнены"]
-    except Exception as e:
-        print(f"Ошибка вызова GigaChat в декомпозиции: {e}")
-        assumptions = ["$f(x) \\in C[a, b]$ (непрерывность)", "$f(a) \\cdot f(b) < 0$ (разные знаки)"]
+    except Exception:
+        assumptions, _ = lesson(query)
 
     print(f"[Prover] Зафиксировано условий применимости: {len(assumptions)} шт.")
     return {"assumptions": assumptions}
@@ -121,6 +120,15 @@ def synthesize_proof_node(state: State) -> Dict[str, Any]:
             f"Обязательно устрани эти замечания и учти рекомендации Судьи в шагах доказательства!"
         )
 
+    unavailable = False
+    chunks = state.get("retrieved_chunks", [])
+    if chunks:
+        context = "\n\n".join(f"[{i}] {c.get('source', '')}\n{c.get('content', '')}"
+                              for i, c in enumerate(chunks, 1))
+    revision_instruction += f"\nТип задачи {state.get('task_type', 'prove_theorem')}. " \
+        f"Проверь рабочие гипотезы {state.get('hypotheses', [])}."
+    if iteration > 1:
+        revision_instruction += "\nПредыдущий ответ для исправления\n" + state.get("pro_evidence", "")
     try:
         chain = PROOF_SYNTHESIS_PROMPT | llm
         res = chain.invoke({
@@ -131,68 +139,13 @@ def synthesize_proof_node(state: State) -> Dict[str, Any]:
             "revision_instruction": revision_instruction
         })
         proof_text = res.content if hasattr(res, "content") else str(res)
-    except Exception as e:
-        print(f"Ошибка синтеза доказательства GigaChat: {e}")
-        proof_text = "Доказательство сформировано на базе аналитического корпуса."
-
-    # Гарантируем наличие блока первоисточников в отчете доказательства
-    chunks = state.get("retrieved_chunks", [])
-    if "### 6. Первоисточники" not in proof_text and "### 6. Академические" not in proof_text:
-        citations_block = "\n\n### 6. Академические первоисточники и цитаты (Grounded Evidence)\n"
-        if chunks:
-            for idx, c in enumerate(chunks, 1):
-                citations_block += f"- **[{idx}]** {c.get('source', 'Академический источник')} ({c.get('origin', 'RAG')})\n"
-        else:
-            citations_block += "- В.А. Зорич, «Математический анализ», Ч. 1; Г.М. Фихтенгольц, Т. 1.\n"
-        proof_text += citations_block
-
-    # Формируем структуру графа доказательств (Evidence Graph Concept строго по разделу 6 ТЗ)
-    nodes = [
-        {"id": "Claim", "type": "Claim", "label": query[:70]},
-        {"id": "Assumptions", "type": "Evidence", "label": f"Условия ({len(assumptions_list)} шт.)"},
-        {"id": "SymPy", "type": "Verification", "label": (
-            "SymPy: проверка не пройдена" if state.get("sympy_status") == "failed"
-            else f"SymPy: {state.get('sympy_code', 'verified')}"
-        )},
-        {"id": "Proof", "type": "Evidence", "label": f"Доказательство (Итерация #{iteration})"}
-    ]
-    edges = [
-        {"from": "Assumptions", "to": "Proof", "relation": "conditions_for"},
-        {"from": "Proof", "to": "Claim", "relation": "supports"}
-    ]
-    if state.get("sympy_status") != "failed":
-        edges.append({"from": "SymPy", "to": "Proof", "relation": "formally_verifies"})
-
-    # Добавляем узлы первоисточников (Source Nodes) и ребра обоснования (grounded_in)
-    for i, chunk in enumerate(chunks, 1):
-        s_id = f"Source_{i}"
-        source_name = chunk.get("source", f"Источник #{i}")
-        nodes.append({
-            "id": s_id,
-            "type": "Source",
-            "label": source_name[:50],
-            "origin": chunk.get("origin", "RAG"),
-            "stance": "supports"
-        })
-        edges.append({"from": s_id, "to": "Assumptions", "relation": "derived_from"})
-        edges.append({"from": s_id, "to": "Proof", "relation": "grounded_in"})
-
-    proof_graph = {
-        "nodes": nodes,
-        "edges": edges,
-        "metadata": {
-            "query": query,
-            "iteration": iteration,
-            "sources_count": len(chunks),
-            "status": "verification_failed" if state.get("sympy_status") == "failed" else "grounded"
-        }
-    }
-
-    print("[Prover] Доказательство и граф связей (Evidence Graph) успешно скомпонованы!")
-    return {
-        "pro_evidence": proof_text,
-        "proof_graph": proof_graph
-    }
+        if not isinstance(proof_text, str) or not proof_text.strip():
+            raise ValueError("Пустой ответ")
+    except Exception:
+        unavailable = True
+        proof_text = outline(query)
+    return {"pro_evidence": proof_text, "proof_unavailable": unavailable,
+            "proof_graph": build_evidence(state, proof_text)}
 
 
 def build_prover_subgraph():

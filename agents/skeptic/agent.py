@@ -72,10 +72,15 @@ def skeptic_node(state: State) -> Dict[str, Any]:
         print(f"Вызов LLM в Skeptic пропущен ({e}). Задействован аналитический реестр контрпримеров.")
 
     # 2. Обработка результатов LLM или fallback на каталог патологий
-    if parsed and parsed.get("gaps"):
+    reviewed = bool(parsed and isinstance(parsed.get("gaps"), list)
+                    and all(isinstance(g, str) for g in parsed["gaps"])
+                    and isinstance(parsed.get("summary"), str) and parsed["summary"].strip())
+    if reviewed:
         gaps = parsed.get("gaps", [])
         ce_obj = parsed.get("counterexample", {})
-        if isinstance(ce_obj, dict):
+        if not ce_obj:
+            counterexample_str = "Контрпример не приведён."
+        elif isinstance(ce_obj, dict):
             ce_name = ce_obj.get("name", "Математический контрпример")
             ce_formula = ce_obj.get("formula", "")
             ce_exp = ce_obj.get("explanation", "")
@@ -93,6 +98,9 @@ def skeptic_node(state: State) -> Dict[str, Any]:
     else:
         # Надежный академический каталог
         matched = get_catalog_counterexample(query)
+        if not matched.get("keywords"):
+            return dict(logical_gaps=[], counterexample="", critique_unavailable=True,
+                        con_evidence="Независимая критика недоступна.")
         gaps = matched["gaps"]
         counterexample_str = (
             f"**Контрпример**: {matched['counterexample_name']}\n"
@@ -118,7 +126,8 @@ def skeptic_node(state: State) -> Dict[str, Any]:
     )
 
     return {
+        "critique_unavailable": not reviewed,
         "logical_gaps": gaps,
         "counterexample": counterexample_str,
-        "con_evidence": con_report
+        "con_evidence": ("" if reviewed else "Справочный пример из каталога. Проверка ответа недоступна.\n\n") + con_report
     }
