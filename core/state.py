@@ -2,6 +2,7 @@ from typing import TypedDict, List, Dict, Optional, Literal
 
 
 class SourceChunk(TypedDict):
+    id: str
     source: str
     content: str
     origin: str
@@ -29,7 +30,7 @@ class State(TypedDict, total=False):
     sympy_code: str
     sympy_result: str
     sympy_status: Literal["success", "failed", "skipped"]
-    proof_graph: Dict[str, List]
+    proof_graph: dict
 
     # 3. Поля Skeptic Agent (Member 3)
     logical_gaps: List[str]

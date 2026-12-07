@@ -144,6 +144,8 @@ def synthesize_proof_node(state: State) -> Dict[str, Any]:
     except Exception:
         unavailable = True
         proof_text = outline(query)
+        if not lesson(query)[1] and chunks:
+            proof_text += "\n\n**Ближайший материал [1]. Проверьте применимость.**\n\n" + chunks[0].get("content", "")
     return {"pro_evidence": proof_text, "proof_unavailable": unavailable,
             "proof_graph": build_evidence(state, proof_text)}
 

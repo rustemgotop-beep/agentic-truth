@@ -125,11 +125,13 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
     except Exception as e:
         print(f"Обращение к LLM в Orchestrator пропущено ({e}). Задействован аналитический планировщик.")
 
-    if not plan_data or not plan_data.get("sub_queries"):
+    if (not isinstance(plan_data, dict) or not isinstance(plan_data.get("sub_queries"), list)
+            or not any(isinstance(q, str) and q.strip() for q in plan_data["sub_queries"])):
         plan_data = _generate_fallback_plan(query, iteration)
 
     task_type = plan_data.get("task_type", "prove_theorem")
-    sub_queries = plan_data.get("sub_queries", [query])
+    sub_queries = list(dict.fromkeys([query] + [q.strip() for q in plan_data["sub_queries"]
+                                              if isinstance(q, str) and q.strip()]))[:6]
     hypotheses = plan_data.get("hypotheses", ["Базовая рабочая гипотеза"])
 
     print(f"[Orchestrator] Тип задачи: '{task_type}'")
