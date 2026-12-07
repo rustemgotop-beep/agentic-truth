@@ -12,6 +12,20 @@ from core.state import State
 
 class TestJudgeAgent(unittest.TestCase):
 
+    def test_invalid_responses_never_accept(self):
+        for raw in ("ACCEPT", "{}", "null", "[]", '{"verdict":"ACCEPT","confidence_score":2,"review_summary":"ok"}'):
+            self.assertEqual(_parse_judge_json(raw)["verdict"], "INCONCLUSIVE")
+
+    def test_last_round_preserves_objections(self):
+        from unittest.mock import patch
+        from langchain_core.runnables import RunnableLambda
+        for proposed, expected in [("REVISE", "INCONCLUSIVE"), ("REJECT", "REJECT"), ("ACCEPT", "ACCEPT")]:
+            reply = '{"verdict":"%s","confidence_score":0.9,"review_summary":"review"}' % proposed
+            with patch("agents.judge.agent.get_gigachat_llm", return_value=RunnableLambda(lambda _: reply)):
+                result = judge_node(dict(iteration=2, pro_evidence="proof", con_evidence="review"))
+            self.assertEqual(result["verdict"], expected)
+            self.assertEqual(judge_router(result), "finish")
+
     def test_01_parse_judge_json(self):
         """Проверка парсера JSON из ответов модели."""
         raw_valid = '```json\n{"verdict": "ACCEPT", "confidence_score": 0.95, "review_summary": "Отлично"}\n```'
@@ -54,7 +68,7 @@ class TestJudgeAgent(unittest.TestCase):
         self.assertIn("verdict", res)
         self.assertIn("confidence_score", res)
         self.assertIn("final_answer", res)
-        self.assertGreaterEqual(res["confidence_score"], 0.5)
+        self.assertIn(res["verdict"], {"ACCEPT", "REVISE", "INCONCLUSIVE", "REJECT"})
         print(f"\n[Judge Test OK] Вердикт: {res['verdict']}, Оценка: {res['confidence_score']}")
 
 

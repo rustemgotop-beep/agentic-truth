@@ -126,7 +126,7 @@ class TestSympyGeneration(unittest.TestCase):
                 "query": "Проверка выражения", "iteration": 2,
                 "sympy_status": "failed", "sympy_result": "Проверка SymPy не выполнена.",
             })
-        self.assertEqual(verdict["verdict"], "REVISE")
+        self.assertEqual(verdict["verdict"], "INCONCLUSIVE")
 
     def test_offline_fallback_is_preserved(self):
         with patch("agents.prover.agent.get_gigachat_llm", return_value=RunnableLambda(

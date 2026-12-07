@@ -10,6 +10,8 @@ class SourceChunk(TypedDict):
 class State(TypedDict, total=False):
     # Базовые поля (совместимость с изначальным контрактом)
     query: str
+    proof_unavailable: bool
+    critique_unavailable: bool
     pro_evidence: str
     con_evidence: str
     final_answer: str
@@ -34,6 +36,6 @@ class State(TypedDict, total=False):
     counterexample: Optional[str]
 
     # 4. Поля Judge Agent (Member 4)
-    verdict: Literal["ACCEPT", "REVISE"]
+    verdict: Literal["ACCEPT", "REVISE", "REJECT", "INCONCLUSIVE"]
     confidence_score: float
     judge_feedback: str
