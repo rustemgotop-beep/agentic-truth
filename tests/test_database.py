@@ -100,5 +100,31 @@ class TestQdrantDatabase(unittest.TestCase):
         print(f"[Test 7 OK] Ретривер успешно сформировал {len(chunks)} источников для LLM")
 
 
+
+class TestPersistentStore(unittest.TestCase):
+    def test_restart_and_legacy_migration(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from rag.qdrant_store import QdrantMathStore
+        with TemporaryDirectory() as folder:
+            store = QdrantMathStore(folder)
+            item = dict(id="my_note", theorem="Личная лемма", content="Тест сохранения")
+            try:
+                self.assertTrue(store.add_theorem(item))
+                self.assertFalse(store.add_theorem(item))
+            finally:
+                store.close()
+            for legacy in (False, True, False):
+                if legacy:
+                    # Имитируем старый формат, где запись есть только в Qdrant.
+                    Path(folder, "user_theorems.json").unlink()
+                store = QdrantMathStore(folder)
+                try:
+                    self.assertEqual(store.get_theorem_by_id("my_note")["content"], item["content"])
+                    self.assertEqual(store.search("Личная лемма")[0]["id"], "my_note")
+                finally:
+                    store.close()
+
+
 if __name__ == "__main__":
     unittest.main()

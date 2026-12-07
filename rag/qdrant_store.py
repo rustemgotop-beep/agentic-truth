@@ -1,4 +1,8 @@
+import json
 import os
+from pathlib import Path
+from threading import RLock
+from uuid import uuid4
 import atexit
 from typing import List, Dict, Any, Optional
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -7,47 +11,69 @@ from qdrant_client.models import VectorParams, Distance, PointStruct
 from rag.corpus import MATH_SEED_CORPUS
 
 COLLECTION_NAME = "math_theorems"
-DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "qdrant_db")
+DEFAULT_DB_PATH = os.getenv("QDRANT_PATH") or str(Path(__file__).resolve().parents[1] / "qdrant_db")
 
 
 class QdrantMathStore:
-    """
-    Полноценная локальная векторная база данных Qdrant для хранения и поиска
-    академических теорем математического анализа.
-    
-    Особенности реализации:
-    - Embedded-режим (локально на диске в qdrant_db) без Docker.
-    - Автоматический fallback в in-memory при блокировке дисковых файлов другим процессом.
-    - Автоматическая синхронизация размерности векторов при изменении корпуса.
-    - Char-WB TF-IDF векторизация (3-5 n-grams), идеально учитывающая русскую морфологию и мат. термины.
-    - Поддержка динамического добавления теорем в реальном времени.
-    - Корректное освобождение дескрипторов при завершении процесса через atexit.
-    """
+    """Корпус и пользовательский JSON служат источниками для локального индекса."""
 
     def __init__(self, persistent_path: str = DEFAULT_DB_PATH):
-        self.persistent_path = persistent_path
+        self.persistent_path = str(persistent_path)
         self.collection_name = COLLECTION_NAME
-        self.theorems_registry: List[Dict[str, Any]] = [dict(t) for t in MATH_SEED_CORPUS]
-        
-        # 1. Настройка векторизатора
-        self.vectorizer = TfidfVectorizer(
-            analyzer="char_wb",
-            ngram_range=(3, 5),
-            sublinear_tf=True
-        )
-        self._fit_vectorizer()
-
-        # 2. Инициализация клиента Qdrant
+        self._lock = RLock()
+        self.read_only = False
+        self.custom_path = (None if self.persistent_path == ":memory:" else
+                            Path(persistent_path) / "user_theorems.json")
         self.client = self._init_client()
+        self.vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True)
+        try:
+            previous = self._payloads()
+            seed_ids = {item["id"] for item in MATH_SEED_CORPUS}
+            if self.custom_path and self.custom_path.exists():
+                self.custom = json.loads(self.custom_path.read_text(encoding="utf-8"))
+            else:
+                # Сохраняем добавления старой версии до первой перестройки индекса.
+                self.custom = [item for item in previous if item.get("id") not in seed_ids]
+                if not self.read_only:
+                    self._save(self.custom)
+            self._index(previous)
+        except Exception:
+            self.client.close()
+            raise
         atexit.register(self.close)
 
-        # 3. Гарантия создания коллекции и валидации размерности
-        self._ensure_indexed()
+    def _payloads(self):
+        if self.collection_name not in {c.name for c in self.client.get_collections().collections}:
+            return []
+        records, offset = [], None
+        while True:
+            points, offset = self.client.scroll(self.collection_name, limit=100, offset=offset,
+                                                with_payload=True, with_vectors=False)
+            records.extend(dict(p.payload) for p in points)
+            if offset is None:
+                return records
+
+    def _save(self, items):
+        if self.custom_path:
+            tmp = self.custom_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(self.custom_path)
+
+    def _index(self, previous=None):
+        self.theorems_registry = [dict(t) for t in MATH_SEED_CORPUS] + self.custom
+        self._fit_vectorizer()
+        if previous == [dict(t, _index_version=2) for t in self.theorems_registry]:
+            return
+        if self.collection_name in {c.name for c in self.client.get_collections().collections}:
+            self.client.delete_collection(collection_name=self.collection_name)
+        self.client.create_collection(collection_name=self.collection_name,
+            vectors_config=VectorParams(size=self.vector_dim, distance=Distance.COSINE))
+        self._upsert_corpus()
 
     def _format_text_for_embedding(self, item: Dict[str, Any]) -> str:
         """Объединяет заголовок, категорию, теги, формулы, контент и цитату для максимальной релевантности поиска."""
         category = item.get("category", "")
-        tags = "".join(item.get("tags", []))
+        tags = " ".join(item.get("tags", []))
         formula = item.get("latex_formula", "")
         return f"{item.get('theorem', '')} {category} {tags} {formula} {item.get('content', '')} {item.get('citation', '')}"
 
@@ -64,37 +90,12 @@ class QdrantMathStore:
         try:
             os.makedirs(self.persistent_path, exist_ok=True)
             return QdrantClient(path=self.persistent_path)
-        except Exception as e:
-            print(f"[Qdrant] Локальный файл базы занят другим процессом ({e}). Запущен in-memory режим.")
+        except RuntimeError as error:
+            if "already accessed" not in str(error):
+                raise
+            self.read_only = True
+            print("База занята. Открыта локальная копия только для чтения.")
             return QdrantClient(location=":memory:")
-
-    def _ensure_indexed(self, force: bool = False):
-        """Создает коллекцию и индексирует теоремы, если коллекция отсутствует или размерность устарела."""
-        try:
-            collections_info = self.client.get_collections().collections
-            exists = any(c.name == self.collection_name for c in collections_info)
-
-            recreate = force or not exists
-            if exists and not recreate:
-                info = self.client.get_collection(self.collection_name)
-                existing_size = info.config.params.vectors.size
-                existing_count = self.client.count(collection_name=self.collection_name).count
-                if existing_size != self.vector_dim or existing_count != len(self.theorems_registry):
-                    recreate = True
-
-            if recreate:
-                if exists:
-                    self.client.delete_collection(collection_name=self.collection_name)
-                self.client.create_collection(
-                    collection_name=self.collection_name,
-                    vectors_config=VectorParams(
-                        size=self.vector_dim,
-                        distance=Distance.COSINE
-                    )
-                )
-                self._upsert_corpus()
-        except Exception as e:
-            print(f"Ошибка индексации Qdrant: {e}")
 
     def _upsert_corpus(self):
         """Пакетная вставка всех теорем корпуса в Qdrant."""
@@ -104,7 +105,7 @@ class QdrantMathStore:
                 PointStruct(
                     id=i + 1,
                     vector=vec.tolist(),
-                    payload=item
+                    payload=dict(item, _index_version=2)
                 )
             )
         self.client.upsert(collection_name=self.collection_name, points=points)
@@ -117,7 +118,7 @@ class QdrantMathStore:
         if not query or not query.strip():
             return []
 
-        try:
+        with self._lock:
             query_vec = self.vectorizer.transform([query]).toarray()[0].tolist()
             response = self.client.query_points(
                 collection_name=self.collection_name,
@@ -141,9 +142,6 @@ class QdrantMathStore:
                         "tags": pt.payload.get("tags", [])
                     })
             return results
-        except Exception as e:
-            print(f"Ошибка при поиске в Qdrant: {e}")
-            return []
 
     def get_categories(self) -> List[str]:
         """Возвращает уникальные разделы математического анализа из базы."""
@@ -181,41 +179,33 @@ class QdrantMathStore:
             "vector_dimension": self.vector_dim,
             "distance_metric": "COSINE",
             "vectorizer": "TF-IDF (char_wb n-grams 3-5)",
-            "status": "ready"
+            "status": "ready", "read_only": self.read_only
         }
 
     def add_theorem(self, theorem: Dict[str, Any]) -> bool:
-        """
-        Динамическое добавление новой пользовательской теоремы в векторную базу данных.
-        """
-        if not theorem.get("theorem") or not theorem.get("content"):
+        if self.read_only or not theorem.get("theorem", "").strip() or not theorem.get("content", "").strip():
             return False
-
-        if not theorem.get("id"):
-            theorem["id"] = f"custom_thm_{len(self.theorems_registry) + 1}"
-
-        self.theorems_registry.append(theorem)
-        self._fit_vectorizer()
-        
-        try:
-            collections_info = self.client.get_collections().collections
-            if any(c.name == self.collection_name for c in collections_info):
-                self.client.delete_collection(collection_name=self.collection_name)
-            self.client.create_collection(
-                collection_name=self.collection_name,
-                vectors_config=VectorParams(
-                    size=self.vector_dim,
-                    distance=Distance.COSINE
-                )
-            )
-            self._upsert_corpus()
+        with self._lock:
+            item = dict(theorem)
+            item["id"] = item.get("id") or f"custom_{uuid4().hex}"
+            if self.get_theorem_by_id(item["id"]):
+                return False
+            old = self.custom
+            updated = old + [item]
+            self._save(updated)
+            self.custom = updated
+            try:
+                self._index()
+            except Exception:
+                self._save(old)
+                self.custom = old
+                self._index()
+                raise
             return True
-        except Exception as e:
-            print(f"Ошибка динамического добавления в Qdrant: {e}")
-            return False
 
     def close(self):
         """Корректное закрытие клиента Qdrant при завершении программы."""
+        atexit.unregister(self.close)
         try:
             if hasattr(self, "client") and self.client is not None:
                 self.client.close()
