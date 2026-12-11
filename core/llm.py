@@ -19,6 +19,7 @@ def get_gigachat_llm(temperature: float = 0.1):
                 base_url=config.gigachat_base_url,
                 temperature=temperature,
                 timeout=30.0,
+                **({"ca_bundle_file": config.ca_bundle_file} if getattr(config, "ca_bundle_file", "") else {}),
             )
         except Exception as error:
             print(f"Клиент GigaChat недоступен ({type(error).__name__}).")

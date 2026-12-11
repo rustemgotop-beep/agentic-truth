@@ -1,4 +1,6 @@
+import json
 import streamlit as st
+from agents.tester.suite import FULL_CASES
 from main import graph
 from core.config import config
 from agents.tester.metrics import percent
@@ -85,7 +87,7 @@ def export_to_latex(query: str, pro_evidence: str, sympy_code: str, verdict: str
 with st.sidebar:
     st.header("Векторная БД Qdrant")
     stats = qdrant_store.stats()
-    st.metric("Количество теорем в БД", f"{stats['points_count']} теорем")
+    st.metric("Материалы в базе", f"{stats['points_count']}")
     st.metric("Размерность эмбеддингов", f"{stats['vector_dimension']} dims")
     if stats["read_only"]:
         st.warning("База занята другим процессом. Доступно только чтение.")
@@ -135,7 +137,7 @@ with st.sidebar:
 st.title("Agentic Truth: Верификация Теоретического Матанализа")
 st.markdown(
     "**Распределенная мультиагентная система (Clean Architecture)**: "
-    "LangGraph + GigaChat + SymPy AST + Векторная база Qdrant (40+ теорем)  \n"
+    "LangGraph + GigaChat + SymPy AST + Векторная база Qdrant  \n"
     "**Команда**: *Р. Галеев* (Orchestrator & Multi-Query RAG) · "
     "*Г. Коценко* (Prover Subgraph & SymPy) · "
     "*С. Иванов* (Skeptic Red-Team) · "
@@ -172,14 +174,25 @@ with main_tab1:
         run_btn = st.button("Проверить", type="primary", disabled=not query_input.strip())
 
     if run_btn:
-        with st.spinner("Работает мультиагентная система (Orchestrator  ->  Prover Subgraph  ->  Skeptic  ->  Judge)..."):
-            st.session_state.proof_query = query_input
-            st.session_state.proof_result = graph.invoke({
-                "query": query_input,
-                "pro_evidence": "",
-                "con_evidence": "",
-                "final_answer": ""
-            })
+        stages = {
+            "coordinator": "План и поиск", "decompose_conditions_node": "Условия и стратегия",
+            "retrieve_lemmas": "Опорные леммы", "synthesize_proof_node": "Черновик",
+            "offline": "Учебный пример", "verify_steps": "Проверка шагов",
+            "evidence": "Граф обоснования", "skeptic": "Критика",
+            "verifier": "Вердикт", "revision": "Доработка", "clarify": "Уточнение",
+        }
+        progress = st.empty()
+        completed = []
+        output = {"query": query_input}
+        for namespace, updates in graph.stream(output.copy(), stream_mode="updates", subgraphs=True):
+            for node, change in updates.items():
+                if node in stages:
+                    completed.append(stages[node])
+                    progress.caption(" → ".join(completed))
+                if not namespace and isinstance(change, dict):
+                    output.update(change)
+        st.session_state.proof_query = query_input
+        st.session_state.proof_result = output
 
     result = st.session_state.proof_result
     active_query = st.session_state.proof_query
@@ -194,6 +207,18 @@ with main_tab1:
         }.get(verdict, (st.warning, "Неизвестный результат"))
         display(f"**{verdict}** · {label}")
         st.write(result.get("judge_feedback", ""))
+        if result.get("proof_unavailable"):
+            st.info("Доказатель перешёл в учебный режим. Причина — " + result.get("model_error", "нет ответа"))
+        if result.get("plan"):
+            with st.expander("Стратегия и условия"):
+                st.write(result["plan"]["strategy"])
+                st.json(result["plan"])
+        if result.get("history"):
+            with st.expander("История проверок и исправлений"):
+                for entry in result["history"]:
+                    st.markdown(f"**Раунд {entry['iteration']} · {entry['verdict']}**")
+                    st.write(entry["feedback"])
+                    st.json(entry, expanded=False)
         tab1, tab2, tab3, tab4, tab5 = st.tabs([
             "Доказательство (Prover Subgraph)",
             "Символьный аудит SymPy",
@@ -231,6 +256,8 @@ with main_tab1:
 
         with tab2:
             st.subheader("Вспомогательное вычисление SymPy")
+            if result.get("checks"):
+                st.dataframe(result["checks"], hide_index=True)
             code = result.get("sympy_code", "")
             if code:
                 st.code(code, language="python")
@@ -291,11 +318,19 @@ with main_tab2:
 
     col_b1, col_b2 = st.columns([3, 1])
     with col_b1:
+        sets = {
+            "Быстрая проверка · 9": BENCHMARK_CASES,
+            "Разработка · 80": [x for x in FULL_CASES if x["split"] == "dev"],
+            "Контроль · 20": [x for x in FULL_CASES if x["split"] == "holdout"],
+            "Доказатель · 20": [x for x in FULL_CASES if x["prover"]],
+            "Все задачи · 100": FULL_CASES,
+        }
+        cases = sets[st.selectbox("Набор задач", list(sets))]
         num_cases = st.slider(
             "Количество тестовых кейсов для прогона:",
             min_value=1,
-            max_value=len(BENCHMARK_CASES),
-            value=len(BENCHMARK_CASES)
+            max_value=len(cases),
+            value=len(cases)
         )
     with col_b2:
         st.write("")
@@ -304,7 +339,7 @@ with main_tab2:
 
     if run_bench_btn:
         with st.spinner(f"Запуск сквозного тестирования {num_cases} академических кейсов..."):
-            st.session_state.benchmark_report = run_benchmark_suite(graph, max_cases=num_cases)
+            st.session_state.benchmark_report = run_benchmark_suite(graph, cases=cases, max_cases=num_cases)
 
     bench_rep = st.session_state.benchmark_report
     if bench_rep:
@@ -319,6 +354,10 @@ with main_tab2:
         m_col4.metric("Нужный материал найден", percent(m["source_hit_rate"]))
 
         st.divider()
+        if not m["model_calls"]:
+            st.info("Модель не вызывалась. Эти результаты отражают работу локального режима.")
+        st.download_button("Скачать результаты JSON", json.dumps(bench_rep, ensure_ascii=False, indent=2),
+                           file_name="benchmark.json", mime="application/json")
         st.subheader("Академический отчет тестирования")
         st.markdown(bench_rep.get("report_markdown", ""))
 
