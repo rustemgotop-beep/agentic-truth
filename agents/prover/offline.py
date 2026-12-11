@@ -1,3 +1,4 @@
+from core.topics import topic
 """Краткие учебные разборы. Выбор зависит только от самого запроса."""
 
 
@@ -32,11 +33,8 @@ LESSONS = {
 
 
 def lesson(query):
-    q = query.lower()
-    if "вейерштрасс" in q and "больцано" in q or "множител" in q:
-        return [], []
     for key, value in LESSONS.items():
-        if key in q or (key == "первый замечательный предел" and "sin(x)/x" in q):
+        if topic(key) == topic(query):
             return value
     return [], []
 

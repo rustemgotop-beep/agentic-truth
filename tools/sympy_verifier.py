@@ -1,5 +1,6 @@
 """Вычисления для отдельных шагов и иллюстративных примеров."""
 import json
+from core.topics import topic
 from pathlib import Path
 import subprocess
 import sys
@@ -16,13 +17,13 @@ class SafeSymPyRunner:
         return code
 
     @classmethod
-    def execute_expression(cls, expr_code, *, raise_on_error=False):
+    def execute_expression(cls, expr_code, *, raise_on_error=False, expected=None, direction="both"):
         try:
             code = cls.extract_code_line(expr_code)
             parse(code)
             proc = subprocess.run(
                 [sys.executable, "-I", str(Path(__file__).with_name("sympy_worker.py"))],
-                input=code, text=True, capture_output=True, timeout=8, check=True,
+                input=json.dumps([code, expected, direction]), text=True, capture_output=True, timeout=8, check=True,
                 env={"PYTHONIOENCODING": "utf-8", "OPENBLAS_NUM_THREADS": "1"},
             )
             ok, result = json.loads(proc.stdout)
@@ -48,7 +49,7 @@ EXAMPLES = {
 
 
 def run_model_verification(query: str, proposed_code: str = "") -> dict:
-    code = proposed_code or next((v for k, v in EXAMPLES.items() if k in query.lower()), "")
+    code = proposed_code or next((v for k, v in EXAMPLES.items() if topic(k) == topic(query)), "")
     if not code:
         return dict(code="", result="", status="skipped", report="Нет подходящего примера SymPy.")
     ok, result = SafeSymPyRunner.execute_expression(code)

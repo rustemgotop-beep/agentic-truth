@@ -1,24 +1,27 @@
 # Ядро LangChain и оркестрация агентов
-langgraph
-langchain-core
+langgraph==1.2.19
+langchain-core==1.7.4
 
 # Интеграция с нейросетью GigaChat (Сбер)
-langchain-gigachat
-gigachat
+langchain-gigachat==0.5.1
+gigachat==0.2.4
 
 # Поиск и векторная база данных (RAG)
-qdrant-client
-scikit-learn
-langchain-tavily
-tavily-python
+qdrant-client==1.20.0
+scikit-learn==1.9.1; python_version >= "3.11"
+scikit-learn; python_version < "3.11"
+langchain-tavily==0.2.18
+tavily-python==0.8.5
 
 # Математический движок и утилиты
-sympy
-requests
-python-dotenv
-pydantic
+sympy==1.14.0
+requests==2.34.2
+python-dotenv==1.2.4
+pydantic==2.14.2
 
 # Интерфейсы (веб-приложение и ноутбуки)
-streamlit
-notebook
-ipython
+streamlit==1.66.1; python_version >= "3.11"
+streamlit; python_version < "3.11"
+notebook==7.6.4
+ipython==9.18.1; python_version >= "3.11"
+ipython; python_version < "3.11"

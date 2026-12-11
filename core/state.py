@@ -40,3 +40,18 @@ class State(TypedDict, total=False):
     verdict: Literal["ACCEPT", "REVISE", "REJECT", "INCONCLUSIVE"]
     confidence_score: float
     judge_feedback: str
+
+    plan: dict
+    proof: dict
+    checks: list[dict]
+    issues: list[str]
+    findings: list[dict]
+    checked_steps: list[str]
+    counterexample_scope: str
+    repair_ids: list[str]
+    route: str
+    history: list[dict]
+    clarification: str
+    variant: str
+    model_error: str
+    retrieval: str

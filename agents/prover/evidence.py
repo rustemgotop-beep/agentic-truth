@@ -40,3 +40,31 @@ def build_evidence(state, proof):
     return dict(nodes=nodes, edges=edges, metadata=dict(
         query=state["query"], iteration=state.get("iteration", 1), sources_count=len(chunks),
         cited_sources=sorted(cited), status="verification_failed" if status == "failed" else "unverified"))
+
+
+def structured_evidence(state):
+    proof = state["proof"]
+    graph = build_evidence(state, "")
+    nodes, edges = graph["nodes"], graph["edges"]
+    edges[:] = [edge for edge in edges if edge["relation"] != "calculation"]
+    sources = {c.get("id"): i for i, c in enumerate(state.get("retrieved_chunks", []), 1)}
+    cited = set()
+    ids = {s["id"] for s in proof["steps"]}
+    for step in proof["steps"]:
+        key = step["id"]
+        nodes.append(dict(id=key, type="Evidence", label=key + " · " + step["statement"][:90]))
+        edges.append({"from": key, "to": "Proof", "relation": "part_of"})
+        for dep in step["depends_on"]:
+            if dep in ids:
+                edges.append({"from": dep, "to": key, "relation": "requires"})
+        for source in step["source_ids"]:
+            if source in sources:
+                cited.add(sources[source])
+                edges.append({"from": f"Source_{sources[source]}", "to": key, "relation": "cited_in"})
+        if step["assumptions_used"]:
+            edges.append({"from": "Assumptions", "to": key, "relation": "uses"})
+    for result in state["checks"]:
+        if result["code"]:
+            edges.append({"from": "SymPy", "to": result["step_id"], "relation": result["status"]})
+    graph["metadata"].update(cited_sources=sorted(cited), issues=state["issues"])
+    return graph

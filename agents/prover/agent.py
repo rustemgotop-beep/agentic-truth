@@ -1,66 +1,116 @@
-"""
-Prover Agent (Григорий Коценко: Proof Prompts + SymPy Tools).
-Реализует трехстадийный подграф доказательства теорем:
-1. Декомпозиция условий применимости (Decomposition)
-2. Символьная верификация математических шагов (SymPy Audit)
-3. Синтез строгого академического доказательства (Proof Synthesis)
-"""
-
-from typing import Dict, Any, List
+"""План, черновик, проверка и адресная ревизия доказательства."""
+from typing import Dict, Any
 from langgraph.graph import StateGraph, START, END
 from core.state import State
-from agents.prover.offline import lesson, outline
-from agents.prover.evidence import build_evidence
+from core.contracts import ask
 from core.llm import get_gigachat_llm
 from tools.sympy_verifier import run_model_verification
-from agents.prover.prompts import (
-    DECOMPOSITION_PROMPT,
-    SYMPY_CODE_PROMPT,
-    PROOF_SYNTHESIS_PROMPT
-)
+from agents.prover.offline import lesson, outline
+from agents.prover.evidence import build_evidence, structured_evidence
+from agents.prover.prompts import PLAN, DRAFT, SYMPY_CODE_PROMPT
+from agents.prover.schemas import ProofPlan, Proof
+from agents.prover.verification import verify, render
+from rag import qdrant_store
 
 
-def decompose_conditions_node(state: State) -> Dict[str, Any]:
-    """
-    Узел 1: Анализ и структурирование условий применимости теоремы.
-    """
-    iteration = state.get("iteration", 1)
-    print(f"\n[Prover Subgraph | 1/3] Декомпозиция условий теоремы (Итерация #{iteration})")
+class ProverState(State, total=False):
+    revision: bool
 
-    llm = get_gigachat_llm(temperature=0.1)
+
+def decompose_conditions_node(state):
     query = state["query"]
-    context = state.get("context_text", "")
-    skeptic_critique = state.get("con_evidence", "")
-    judge_feedback = state.get("judge_feedback", "")
-
-    revision_note = ""
-    if iteration > 1 and (skeptic_critique or judge_feedback):
-        print("[Prover] Учитываю критику Скептика и вердикт Судьи для усиления предпосылок!")
-        revision_note = (
-            f"\nВНИМАНИЕ (Ревизия #{iteration}):\n"
-            f"- Замечания Скептика: {skeptic_critique}\n"
-            f"- Требования Судьи: {judge_feedback}\n"
-            f"Четко зафиксируй все граничные условия!"
-        )
-
+    if state.get("route") == "repair" and state.get("proof") and state.get("repair_ids"):
+        return {"revision": True}
     try:
-        chain = DECOMPOSITION_PROMPT | llm
-        response = chain.invoke({
-            "query": query,
-            "context": context,
-            "revision_note": revision_note
-        })
-        text = response.content if hasattr(response, "content") else str(response)
-        assumptions = [
-            line.strip("- •*").strip()
-            for line in text.splitlines()
-            if line.strip() and not line.strip().startswith("#")
-        ]
-    except Exception:
+        plan = ask(get_gigachat_llm(), ProofPlan, PLAN, {
+            "query": query, "task": state.get("task_type"), "context": state.get("context_text"),
+            "feedback": state.get("judge_feedback"), "hypotheses": state.get("hypotheses")})
+        return dict(plan=plan.model_dump(), assumptions=plan.given_assumptions, revision=False)
+    except Exception as exc:
         assumptions, _ = lesson(query)
+        return dict(plan={}, assumptions=assumptions, revision=False, model_error=type(exc).__name__)
 
-    print(f"[Prover] Зафиксировано условий применимости: {len(assumptions)} шт.")
-    return {"assumptions": assumptions}
+
+def retrieve_lemmas(state):
+    chunks = list(state.get("retrieved_chunks", []))
+    if state.get("variant") != "A" and not state.get("revision"):
+        for lemma in state["plan"]["required_lemmas"][:4]:
+            for item in qdrant_store.search(lemma, top_k=1, min_score=0.15):
+                if item["id"] not in {c.get("id") for c in chunks}:
+                    chunks.append(dict(id=item["id"], source=item["source"], content=item["content"],
+                                       origin="Qdrant · лемма"))
+    return {"retrieved_chunks": chunks, "context_text": "\n".join(
+        f"[{c.get('id')}] {c.get('content')}" for c in chunks)}
+
+
+def synthesize_proof_node(state):
+    payload = {key: state.get(key) for key in ("query", "task_type", "plan", "retrieved_chunks",
+               "pro_evidence", "judge_feedback", "con_evidence", "proof", "repair_ids", "issues")}
+    instruction = DRAFT
+    if state.get("revision"):
+        instruction += " Верни только заменяемые шаги repair_ids с прежними ID, новый вывод и остаток проблем."
+    try:
+        proof = ask(get_gigachat_llm(0.15), Proof, instruction, payload)
+        if state.get("revision"):
+            fixed = {step.id: step for step in proof.steps}
+            if set(fixed) != set(state["repair_ids"]) or len(fixed) != len(proof.steps):
+                raise ValueError("Неверные ID исправлений")
+            old = Proof.model_validate(state["proof"])
+            proof.steps = [fixed.get(step.id, step) for step in old.steps]
+        return dict(proof=proof.model_dump(), proof_unavailable=False, model_error="",
+                    pro_evidence=render(proof, state.get("retrieved_chunks", [])))
+    except Exception as exc:
+        return dict(proof={}, proof_unavailable=True, model_error=type(exc).__name__)
+
+
+def offline(state):
+    query = state["query"]
+    text = outline(query)
+    chunks = state.get("retrieved_chunks", [])
+    if not lesson(query)[1] and chunks:
+        text += "\n\n**Ближайший материал [1]. Проверьте применимость.**\n\n" + chunks[0].get("content", "")
+    check = run_model_verification(query) if state.get("variant") not in ("A", "B") else {}
+    return dict(proof={}, pro_evidence=text, proof_unavailable=True, checks=[], issues=[],
+                sympy_status=check.get("status", "skipped"), sympy_code=check.get("code", ""),
+                sympy_result=check.get("report", ""))
+
+
+def verify_steps(state):
+    checks, issues = verify(ProofPlan.model_validate(state["plan"]), Proof.model_validate(state["proof"]),
+                            state.get("retrieved_chunks", []), state.get("variant") not in ("A", "B"))
+    calculations = [r for r in checks if r["code"]]
+    status = "skipped"
+    if calculations:
+        status = "failed" if any(r["status"] == "failed" for r in calculations) else "success"
+    return dict(checks=checks, issues=issues, sympy_status=status,
+                sympy_code="\n".join(r["code"] for r in calculations),
+                sympy_result="\n".join(f"{r['step_id']} · {r['status']} · {r['details']}" for r in calculations))
+
+
+def evidence(state):
+    graph = structured_evidence(state) if state.get("proof") else build_evidence(state, state["pro_evidence"])
+    return {"proof_graph": graph}
+
+
+def build_prover_subgraph():
+    workflow = StateGraph(ProverState)
+    for node in (decompose_conditions_node, retrieve_lemmas, synthesize_proof_node, verify_steps, offline, evidence):
+        workflow.add_node(node.__name__, node)
+    workflow.add_edge(START, "decompose_conditions_node")
+    workflow.add_conditional_edges("decompose_conditions_node", lambda s: "retrieve_lemmas" if s["plan"] else "offline")
+    workflow.add_edge("retrieve_lemmas", "synthesize_proof_node")
+    workflow.add_conditional_edges("synthesize_proof_node", lambda s: "verify_steps" if s["proof"] else "offline")
+    workflow.add_edge("verify_steps", "evidence")
+    workflow.add_edge("offline", "evidence")
+    workflow.add_edge("evidence", END)
+    return workflow.compile()
+
+
+prover_subgraph = build_prover_subgraph()
+
+
+def prover_node(state: State):
+    return prover_subgraph.invoke(state)
 
 
 def sympy_verification_node(state: State) -> Dict[str, Any]:
@@ -94,87 +144,3 @@ def sympy_verification_node(state: State) -> Dict[str, Any]:
                 break
     return {"sympy_code": check["code"], "sympy_result": check["report"],
             "sympy_status": check["status"]}
-
-
-def synthesize_proof_node(state: State) -> Dict[str, Any]:
-    """
-    Узел 3: Синтез итогового доказательства и построение графа доказательств.
-    """
-    print("[Prover Subgraph | 3/3] Синтез строгого математического доказательства (GigaChat)...")
-    llm = get_gigachat_llm(temperature=0.15)
-    query = state["query"]
-    context = state.get("context_text", "")
-    assumptions_list = state.get("assumptions", [])
-    assumptions_formatted = "\n".join([f"- {a}" for a in assumptions_list])
-    sympy_result = state.get("sympy_result", "")
-    skeptic_critique = state.get("con_evidence", "")
-    judge_feedback = state.get("judge_feedback", "")
-    iteration = state.get("iteration", 1)
-
-    revision_instruction = ""
-    if iteration > 1 and (skeptic_critique or judge_feedback):
-        revision_instruction = (
-            f"\nВАЖНО (Итерация ревизии #{iteration}):\n"
-            f"- Замечания Скептика: {skeptic_critique}\n"
-            f"- Требования Судьи: {judge_feedback}\n"
-            f"Обязательно устрани эти замечания и учти рекомендации Судьи в шагах доказательства!"
-        )
-
-    unavailable = False
-    chunks = state.get("retrieved_chunks", [])
-    if chunks:
-        context = "\n\n".join(f"[{i}] {c.get('source', '')}\n{c.get('content', '')}"
-                              for i, c in enumerate(chunks, 1))
-    revision_instruction += f"\nТип задачи {state.get('task_type', 'prove_theorem')}. " \
-        f"Проверь рабочие гипотезы {state.get('hypotheses', [])}."
-    if iteration > 1:
-        revision_instruction += "\nПредыдущий ответ для исправления\n" + state.get("pro_evidence", "")
-    try:
-        chain = PROOF_SYNTHESIS_PROMPT | llm
-        res = chain.invoke({
-            "query": query,
-            "context": context,
-            "assumptions": assumptions_formatted,
-            "sympy_result": sympy_result,
-            "revision_instruction": revision_instruction
-        })
-        proof_text = res.content if hasattr(res, "content") else str(res)
-        if not isinstance(proof_text, str) or not proof_text.strip():
-            raise ValueError("Пустой ответ")
-    except Exception:
-        unavailable = True
-        proof_text = outline(query)
-        if not lesson(query)[1] and chunks:
-            proof_text += "\n\n**Ближайший материал [1]. Проверьте применимость.**\n\n" + chunks[0].get("content", "")
-    return {"pro_evidence": proof_text, "proof_unavailable": unavailable,
-            "proof_graph": build_evidence(state, proof_text)}
-
-
-def build_prover_subgraph():
-    """
-    Компилирует подграф Prover Subgraph в единый исполняемый LangGraph узел.
-    """
-    workflow = StateGraph(State)
-
-    workflow.add_node("decompose_conditions", decompose_conditions_node)
-    workflow.add_node("sympy_verification", sympy_verification_node)
-    workflow.add_node("synthesize_proof", synthesize_proof_node)
-
-    workflow.add_edge(START, "decompose_conditions")
-    workflow.add_edge("decompose_conditions", "sympy_verification")
-    workflow.add_edge("sympy_verification", "synthesize_proof")
-    workflow.add_edge("synthesize_proof", END)
-
-    return workflow.compile()
-
-
-# Исполняемый подграф для основного графа
-prover_subgraph = build_prover_subgraph()
-
-
-def prover_node(state: State) -> Dict[str, Any]:
-    """
-    Функция-обертка для случая, если главный архитектор графа
-    захочет вызывать Prover как стандартную единую ноду вместо подграфа.
-    """
-    return prover_subgraph.invoke(state)

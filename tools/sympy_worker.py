@@ -74,7 +74,7 @@ def parse(code):
     return tree.body[0].value
 
 
-def calculate(tree):
+def calculate(tree, expected=None, direction="both"):
     import sympy as sp
     symbols = {k: sp.Symbol(k, integer=True, positive=True) if k in "nk"
                else sp.Symbol(k, real=True) for k in SYMBOLS}
@@ -98,7 +98,18 @@ def calculate(tree):
         if isinstance(node, ast.Compare):
             return sp.Eq(read(node.left), read(node.comparators[0]))
         if isinstance(node, ast.Call):
-            return getattr(sp, name(node.func))(*(read(x) for x in node.args))
+            fn = name(node.func)
+            args = [read(x) for x in node.args]
+            if fn == "limit":
+                if len(args) != 3:
+                    reject()
+                if direction == "both" and args[2] not in (sp.oo, -sp.oo):
+                    left, right = (sp.limit(*args, dir=d) for d in ("-", "+"))
+                    if left != right:
+                        raise ValueError("Односторонние пределы различаются")
+                    return left
+                return sp.limit(*args, dir="-" if direction == "left" else "+")
+            return getattr(sp, fn)(*args)
         return symbols[name(node)]
 
     result = read(tree)
@@ -108,6 +119,13 @@ def calculate(tree):
         raise ValueError("Результат не определён или равенство не установлено")
     if isinstance(result, sp.Basic) and result.has(sp.Integral, sp.Limit, sp.Derivative, sp.Sum):
         raise ValueError("Вычисление осталось незавершённым")
+    if expected is not None:
+        target = read(parse(expected))
+        if isinstance(result, list):
+            if not isinstance(target, sp.Tuple) or set(result) != set(target):
+                raise ValueError("Наборы решений различаются")
+        elif result != target and sp.simplify(result - target) != 0:
+            raise ValueError(f"Вычислено {result}, ожидалось {target}")
     text = str(result)
     if len(text) > 8192:
         raise ValueError("Слишком большой результат")
@@ -121,7 +139,8 @@ if __name__ == "__main__":
             resource.setrlimit(resource.RLIMIT_CPU, (4, 5))
             if sys.platform.startswith("linux"):
                 resource.setrlimit(resource.RLIMIT_AS, (512 * 1024**2,) * 2)
-        response = [True, calculate(parse(sys.stdin.read()))]
+        code, expected, direction = json.load(sys.stdin)
+        response = [True, calculate(parse(code), expected, direction)]
     except Exception as exc:
         response = [False, f"{type(exc).__name__}: {str(exc)[:250]}"]
     print(json.dumps(response))
