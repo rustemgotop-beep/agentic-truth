@@ -86,6 +86,9 @@ class TestSympyGeneration(unittest.TestCase):
         self.assertEqual(result["sympy_status"], "failed")
         self.assertNotIn("ПОДТВЕРЖДЕНО", result["sympy_result"])
 
+        from tests.samples import PLAN, draft
+        replies = iter([PLAN, draft(dict(expression="sp.limit(sp.sin(x)/missing,x,0)", expected="1", domain="R"))])
+        llm = RunnableLambda(lambda _: next(replies))
         # Отказ должен сохраняться в LangGraph, не выдавая формальную проверку.
         with patch("agents.prover.agent.get_gigachat_llm", return_value=llm):
             graph_state = prover_subgraph.invoke({

@@ -1,3 +1,4 @@
+from tests.samples import PLAN, draft
 import unittest
 import tests  # Настраивает автономный режим при discovery без -t .
 from unittest.mock import patch
@@ -15,7 +16,7 @@ class TestEvidence(unittest.TestCase):
         self.assertEqual(sum(n["id"].startswith("Step_") for n in result["nodes"]), 2)
 
     def test_empty_review_is_valid(self):
-        model = RunnableLambda(lambda _: '{"gaps":[],"summary":"Замечаний нет"}')
+        model = RunnableLambda(lambda _: '{"checked_steps":[],"findings":[],"summary":"Замечаний нет"}')
         with patch("agents.skeptic.agent.get_gigachat_llm", return_value=model):
             out = skeptic_node({"query": "Ролль"})
         self.assertFalse(out["critique_unavailable"])
@@ -38,12 +39,10 @@ class TestEvidence(unittest.TestCase):
 
         def prover(prompt):
             text = prompt.to_string()
-            if "по символьным вычислениям" in text:
-                return "sp.diff(x**2, x)"
-            if "Теорема для декомпозиции" in text:
-                return "- Непрерывность"
+            if "Разбери математическую" in text:
+                return PLAN
             attempts.append(text)
-            return "Шаг 1. Черновик [1]"
+            return draft()
 
         def judge(prompt):
             return json.dumps(dict(verdict="REVISE", confidence_score=0.6,
@@ -52,7 +51,7 @@ class TestEvidence(unittest.TestCase):
         responses = {
             "orchestrator": lambda _: '{"sub_queries":["Ролль"]}',
             "prover": prover,
-            "skeptic": lambda _: '{"gaps":["Пропущено условие"],"summary":"Пробел"}',
+            "skeptic": lambda _: '{"checked_steps":["s1"],"findings":[{"step_id":"s1","severity":"critical","reason":"Пропущено условие","correction":"уточнить"}],"summary":"Пробел"}',
             "judge": judge,
         }
         with ExitStack() as stack:
@@ -61,6 +60,8 @@ class TestEvidence(unittest.TestCase):
                                           return_value=RunnableLambda(respond)))
             result = graph.invoke({"query": "Теорема Ролля"})
         self.assertEqual(len(attempts), 2)
+        self.assertIn("только заменяемые шаги", attempts[-1])
+        self.assertEqual(len(result["history"]), 2)
         for detail in ("Пропущено условие", "Обосновать переход", "Черновик"):
             self.assertIn(detail, attempts[-1])
         self.assertEqual(result["iteration"], 2)

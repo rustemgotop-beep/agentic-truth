@@ -93,20 +93,10 @@ MATH_PATHOLOGY_CATALOG: List[Dict[str, Any]] = [
 
 def get_catalog_counterexample(query: str) -> Dict[str, Any]:
     """Подбирает точный академический контрпример из каталога патологий."""
-    query_lower = query.lower()
-    for item in MATH_PATHOLOGY_CATALOG:
-        if any(kw in query_lower for kw in item["keywords"]):
-            return item
-
-    # Дефолтный контрпример (по общей непрерывности и разрывам)
-    return {
-        "gaps": [
-            "Проверить строгость поведения функции на границах множества определения.",
-            "Убедиться в отсутствии точек разрыва первого и второго рода в области доказательства."
-        ],
-        "counterexample_name": r"Разрывная знакопеременная функция $f(x) = \operatorname{sgn}(x)$",
-        "violated_condition": "Нарушение условий гладкости или непрерывности",
-        "formula": r"f(x) = \operatorname{sgn}(x), \quad x \in [-1, 1]",
-        "explanation": "При ослаблении условий регулярности функции классические теоремы анализа перестают выполняться из-за скачков значений.",
-        "severity": "MEDIUM"
-    }
+    from core.topics import topic
+    topics = ("rolle_theorem", "lagrange_theorem", "bolzano_cauchy", "weierstrass_extreme",
+              "first_remarkable_limit", "schwarz_mixed_derivatives", "harmonic_divergence")
+    key = topic(query)
+    if "гармоническ" in query.lower() and "ряд" in query.lower():
+        key = "harmonic_divergence"
+    return dict(zip(topics, MATH_PATHOLOGY_CATALOG)).get(key, {})

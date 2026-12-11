@@ -15,7 +15,7 @@ def check_step(step):
     if ok:
         tree = ast.parse(calc.expression, mode="eval")
         # Сокращения могут скрывать исключённые точки. Проверка области остаётся явной.
-        if any(isinstance(n, ast.Div) and not isinstance(n.right, ast.Constant)
+        if any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div) and not isinstance(n.right, ast.Constant)
                for n in ast.walk(tree)) and "limit" not in calc.expression:
             detail += ". Проверить ненулевые знаменатели на указанной области"
             return VerificationResult(step_id=step.id, status="review", details=detail, code=calc.expression)

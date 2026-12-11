@@ -14,7 +14,21 @@ from agents import (
 )
 
 
-def build_main_graph():
+from agents.orchestrator.agent import clarify
+from rag import retrieve_multi_query_knowledge
+
+
+def revise(state):
+    update = dict(iteration=state["iteration"] + 1)
+    if state["route"] == "retrieve":
+        context, chunks = retrieve_multi_query_knowledge([state["query"], state["judge_feedback"],
+                                                          *state["sub_queries"]], max_total_chunks=6,
+                                                          mode=state.get("retrieval", "hybrid"))
+        update.update(context_text=context, retrieved_chunks=chunks)
+    return update
+
+
+def build_main_graph(checkpointer=None):
     """
     Сборка основного графа системы.
     Координатор -> Подграф Prover -> Скептик -> Судья (с условным роутингом).
@@ -29,7 +43,11 @@ def build_main_graph():
 
     # 2. Основной линейный поток
     builder.add_edge(START, "coordinator")
-    builder.add_edge("coordinator", "prover")
+    builder.add_node("clarify", clarify)
+    builder.add_node("revision", revise)
+    builder.add_edge("revision", "prover")
+    builder.add_edge("clarify", END)
+    builder.add_conditional_edges("coordinator", lambda s: "clarify" if s["task_type"] == "clarify" else "prover")
     builder.add_edge("prover", "skeptic")
     builder.add_edge("skeptic", "verifier")
 
@@ -39,11 +57,12 @@ def build_main_graph():
         judge_router,
         {
             "finish": END,
+            "repair": "revision", "retrieve": "revision",
             "retry": "coordinator",
         },
     )
 
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)
 
 
 # Скомпилированный граф для импорта в Streamlit / FastAPI

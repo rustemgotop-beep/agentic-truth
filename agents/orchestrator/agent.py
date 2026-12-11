@@ -12,7 +12,8 @@ from typing import Dict, Any, List
 from core.state import State
 from core.llm import get_gigachat_llm
 from rag import retrieve_multi_query_knowledge
-from agents.orchestrator.prompts import ORCHESTRATOR_PROMPT
+from agents.orchestrator.prompts import PLAN
+from core.contracts import ask, ResearchPlan
 
 
 def _parse_orchestrator_json(raw_text: str) -> Dict[str, Any]:
@@ -98,57 +99,31 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
     3. Осуществляет Multi-Query RAG-поиск в Qdrant.
     4. Передает структурированный стейт в Prover Subgraph.
     """
-    query = state["query"]
+    query = state["query"].strip()
     iteration = state.get("iteration", 0) + 1
-    judge_feedback = state.get("judge_feedback", "")
-
-    print(f"\n[Orchestrator (Рустем Галеев)] Принят запрос: '{query}' (Итерация #{iteration})")
-
-    # 1. Анализ запроса и генерация подзапросов через GigaChat или fallback
-    plan_data: Dict[str, Any] = {}
-    llm = get_gigachat_llm(temperature=0.1)
-
     try:
-        chain = ORCHESTRATOR_PROMPT | llm
-        response = chain.invoke({
-            "query": query,
-            "iteration": iteration,
-            "judge_feedback": judge_feedback or "Первичный запуск"
-        })
-        content = response.content if hasattr(response, "content") else str(response)
-        plan_data = _parse_orchestrator_json(content)
-    except Exception as e:
-        print(f"Обращение к LLM в Orchestrator пропущено ({e}). Задействован аналитический планировщик.")
+        plan = ask(get_gigachat_llm(), ResearchPlan, PLAN, {
+            "query": query, "feedback": state.get("judge_feedback", "")}).model_dump()
+    except Exception:
+        plan = _generate_fallback_plan(query, iteration)
+        q = query.lower()
+        if not q or any(term in q for term in ("из моего решения", "на картинке", "вышеуказан", "этот пример")):
+            plan.update(task_type="clarify", clarification="Пришлите полную формулировку и исходное выражение.")
+        elif q.startswith("проверь доказательство"):
+            plan["task_type"] = "check_proof"
+        elif q.startswith(("объясни", "что такое")):
+            plan["task_type"] = "concept_explanation"
+    queries = list(dict.fromkeys([query] + plan["sub_queries"]))[:6]
+    context, chunks = "", []
+    if plan["task_type"] != "clarify" and state.get("variant") != "A":
+        context, chunks = retrieve_multi_query_knowledge(queries, max_total_chunks=3,
+                                                         mode=state.get("retrieval", "hybrid"))
+    return dict(query=query, iteration=iteration, task_type=plan["task_type"],
+                sub_queries=queries, hypotheses=plan["hypotheses"], context_text=context,
+                clarification=plan.get("clarification", ""), retrieved_chunks=chunks)
 
-    if (not isinstance(plan_data, dict) or not isinstance(plan_data.get("sub_queries"), list)
-            or not any(isinstance(q, str) and q.strip() for q in plan_data["sub_queries"])):
-        plan_data = _generate_fallback_plan(query, iteration)
 
-    task_type = plan_data.get("task_type", "prove_theorem")
-    sub_queries = list(dict.fromkeys([query] + [q.strip() for q in plan_data["sub_queries"]
-                                              if isinstance(q, str) and q.strip()]))[:6]
-    hypotheses = plan_data.get("hypotheses", ["Базовая рабочая гипотеза"])
-
-    print(f"[Orchestrator] Тип задачи: '{task_type}'")
-    print(f"[Orchestrator] Сгенерировано подзапросов: {len(sub_queries)} шт.")
-    for idx, sq in enumerate(sub_queries[:3], 1):
-        print(f"   #{idx}: {sq}")
-
-    # 2. Multi-Query RAG-поиск через Qdrant
-    if not state.get("context_text") or iteration > 1:
-        print("[RAG Multi-Query] Поиск первоисточников по комплексу подзапросов в Qdrant...")
-        context_text, chunks = retrieve_multi_query_knowledge(sub_queries, max_total_chunks=3)
-        print(f"[RAG Multi-Query] Успешно извлечено и дедуплицировано источников: {len(chunks)} шт.")
-    else:
-        context_text = state["context_text"]
-        chunks = state.get("retrieved_chunks", [])
-
-    return {
-        "query": query,
-        "task_type": task_type,
-        "iteration": iteration,
-        "sub_queries": sub_queries,
-        "hypotheses": hypotheses,
-        "context_text": context_text,
-        "retrieved_chunks": chunks
-    }
+def clarify(state):
+    question = state.get("clarification") or "Уточните условие задачи."
+    return dict(verdict="INCONCLUSIVE", judge_feedback=question, final_answer=question,
+                pro_evidence=question, sympy_status="skipped", clarification=question)

@@ -23,7 +23,9 @@ class TestJudgeAgent(unittest.TestCase):
         for proposed, expected in [("REVISE", "INCONCLUSIVE"), ("REJECT", "REJECT"), ("ACCEPT", "ACCEPT")]:
             reply = '{"verdict":"%s","confidence_score":0.9,"review_summary":"review"}' % proposed
             with patch("agents.judge.agent.get_gigachat_llm", return_value=RunnableLambda(lambda _: reply)):
-                result = judge_node(dict(iteration=2, pro_evidence="proof", con_evidence="review"))
+                result = judge_node(dict(iteration=2, pro_evidence="proof", con_evidence="review",
+                                         proof=dict(steps=[dict(id="s1", depends_on=[])]), checked_steps=["s1"],
+                                         task_type="check_proof"))
             self.assertEqual(result["verdict"], expected)
             self.assertEqual(judge_router(result), "finish")
 

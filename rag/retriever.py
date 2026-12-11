@@ -1,3 +1,4 @@
+import re
 from typing import List, Tuple
 from core.state import SourceChunk
 from core.config import config
@@ -50,15 +51,18 @@ def _context(chunks):
     return "\n\n".join(f"[{i}] {c['source']}\n{c['content']}" for i, c in enumerate(chunks, 1))
 
 
-def retrieve_multi_query_knowledge(queries: List[str], max_total_chunks: int = 4) -> Tuple[str, List[SourceChunk]]:
+def retrieve_multi_query_knowledge(queries: List[str], max_total_chunks: int = 4, mode: str = "hybrid") -> Tuple[str, List[SourceChunk]]:
     """Учитываем все подзапросы и отдаём приоритет исходной формулировке."""
     scores, records = {}, {}
     queries = list(dict.fromkeys(q.strip() for q in queries if q.strip()))[:6]
     for index, query in enumerate(queries):
-        for rank, item in enumerate(qdrant_store.search(query, top_k=4), 1):
+        for rank, item in enumerate(qdrant_store.search(query, top_k=8 if mode == "hybrid" else 4), 1):
             key = item["id"]
             weight = 2 if index == 0 else 1
-            scores[key] = scores.get(key, 0) + weight * item["score"] / rank
+            terms = set(re.findall(r"\w{4,}", query.lower()))
+            title = set(re.findall(r"\w{4,}", item["theorem"].lower()))
+            bonus = 0.3 * len(terms & title) / max(len(terms), 1) if mode == "hybrid" else 0
+            scores[key] = scores.get(key, 0) + weight * (item["score"] / rank + bonus)
             if key not in records or records[key]["score"] < item["score"]:
                 records[key] = item
     if not records and queries:
