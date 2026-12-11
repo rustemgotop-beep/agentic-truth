@@ -1,5 +1,6 @@
 """Проверяем формат на границе каждого вызова модели."""
 import json
+from httpx import ConnectError, ConnectTimeout
 from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict
 from langchain_core.prompts import ChatPromptTemplate
@@ -54,7 +55,8 @@ def ask(model, schema, instruction, payload):
     if hasattr(model, "with_structured_output"):
         structured = model.with_structured_output(schema, method="function_calling", include_raw=True)
         response = (prompt | structured).with_retry(
-            retry_if_exception_type=(TimeoutError, ConnectionError), stop_after_attempt=2
+            retry_if_exception_type=(TimeoutError, ConnectionError, ConnectError, ConnectTimeout),
+            stop_after_attempt=3
         ).invoke({"data": data})
         if response.get("parsed") is None:
             raise ValueError("Ошибка формата ответа")

@@ -85,6 +85,7 @@ def export_to_latex(query: str, pro_evidence: str, sympy_code: str, verdict: str
 
 # --- Боковая панель: Векторная БД Qdrant & Настройки ---
 with st.sidebar:
+    st.caption(f"Модель · {config.gigachat_model}" if config.gigachat_credentials else "Учебный режим")
     st.header("Векторная БД Qdrant")
     stats = qdrant_store.stats()
     st.metric("Материалы в базе", f"{stats['points_count']}")

@@ -8,7 +8,7 @@ from langchain_gigachat.chat_models import GigaChat
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agents.judge.agent import judge_node
-from agents.prover.schemas import ProofPlan, Proof
+from agents.prover.schemas import ProofPlan, Proof, DirectCalculation
 from agents.prover.verification import verify
 from agents.tester.suite import FULL_CASES
 from agents.tester.experiments import experiment_graph
@@ -22,7 +22,7 @@ from tools.sympy_verifier import SafeSymPyRunner
 
 class Pipeline(unittest.TestCase):
     def test_provider_accepts_schema(self):
-        for schema in ResearchPlan, Review, Decision, ProofPlan, Proof:
+        for schema in ResearchPlan, Review, Decision, ProofPlan, Proof, DirectCalculation:
             GigaChat(credentials="placeholder").with_structured_output(
                 schema, method="function_calling", include_raw=True)
 
@@ -123,3 +123,18 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(report["results"][0]["success"], report["results"][0])
         self.assertEqual(report["metrics"]["model_calls"], 5)
         self.assertEqual(report["metrics"]["tokens"], 75)
+
+    def test_direct_calculation(self):
+        from agents.prover.agent import prover_subgraph
+        responses = iter([PLAN, json.dumps(dict(expression="sp.diff(x**3+5*x,x)", expected="3*x**2+5",
+                                                 domain="R", justification="Правило суммы"))])
+        with patch("agents.prover.agent.get_gigachat_llm", return_value=RunnableLambda(lambda _: next(responses))):
+            out = prover_subgraph.invoke(dict(query="Вычисли производную x³+5x", task_type="verify_identity"))
+        self.assertEqual(out["checks"][0]["status"], "matched")
+        self.assertEqual(out["issues"], [])
+
+    def test_placeholder_does_not_count_as_symbolic_check(self):
+        proof = Proof.model_validate_json(draft(dict(expression="None", expected="None", domain="None")))
+        checks, issues = verify(ProofPlan.model_validate_json(PLAN), proof, [])
+        self.assertEqual(checks[0]["status"], "review")
+        self.assertIn("s1 — отсутствует вычисление", issues)

@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import Field
+from pydantic import Field, field_validator
 from core.contracts import Contract
 
 
@@ -20,6 +20,12 @@ class Calculation(Contract):
     direction: Literal["both", "left", "right"] = "both"
 
 
+class DirectCalculation(Calculation):
+    """Вычисли одно выражение SymPy и отдельно запиши ожидаемый результат и обоснование."""
+    assessment: Literal["ACCEPT", "REJECT", "INCONCLUSIVE"] = "INCONCLUSIVE"
+    justification: str = Field(min_length=1)
+
+
 class ProofStep(Contract):
     id: str = Field(pattern=r"^s[1-9][0-9]?$")
     statement: str = Field(min_length=1)
@@ -30,6 +36,15 @@ class ProofStep(Contract):
     goal: int = Field(ge=1)
     verification_type: Literal["symbolic", "logical", "theorem_application", "definition"]
     calculation: Calculation | None = None
+
+    @field_validator("calculation", mode="before")
+    @classmethod
+    def empty_calculation(cls, value):
+        # Некоторые ответы API заполняют необязательный объект строковыми заглушками.
+        if isinstance(value, dict) and all(str(value.get(k)).lower() in {"none", "null", ""}
+                                           for k in ("expression", "expected", "domain")):
+            return None
+        return value
 
 
 class Proof(Contract):

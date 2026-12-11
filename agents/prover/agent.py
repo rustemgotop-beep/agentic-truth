@@ -8,7 +8,7 @@ from tools.sympy_verifier import run_model_verification
 from agents.prover.offline import lesson, outline
 from agents.prover.evidence import build_evidence, structured_evidence
 from agents.prover.prompts import PLAN, DRAFT, SYMPY_CODE_PROMPT
-from agents.prover.schemas import ProofPlan, Proof
+from agents.prover.schemas import ProofPlan, Proof, DirectCalculation, Calculation, ProofStep
 from agents.prover.verification import verify, render
 from rag import qdrant_store
 
@@ -54,10 +54,29 @@ def synthesize_proof_node(state):
     payload = {key: state.get(key) for key in ("query", "task_type", "plan", "retrieved_chunks",
                "pro_evidence", "judge_feedback", "con_evidence", "proof", "repair_ids", "issues")}
     instruction = DRAFT
+    if state.get("task_type") == "verify_identity":
+        instruction += (" Для одиночного вычисления выполни операцию напрямую в шаге symbolic. "
+                        "Используй diff для производной, integrate для интеграла, limit для предела. "
+                        "Не вводи вспомогательные функции или новые символы. Объяснение запиши в justification.")
     if state.get("revision"):
         instruction += " Верни только заменяемые шаги repair_ids с прежними ID, новый вывод и остаток проблем."
     try:
-        proof = ask(get_gigachat_llm(0.15), Proof, instruction, payload)
+        if (state.get("task_type") == "verify_identity" and len(state["plan"]["subgoals"]) == 1
+                and state["query"].lower().startswith(("вычисли", "найди производную", "посчитай"))
+                and (not state.get("revision") or state["repair_ids"] == ["s1"])):
+            result = ask(get_gigachat_llm(0.15), DirectCalculation,
+                         "Вычисли запрошенную величину. В expression запиши один вызов SymPy "
+                         "с исходным выражением, в expected только итоговое выражение Python. "
+                         "Например sp.diff(x**3,x) и 3*x**2. Без присваиваний и LaTeX. Укажи область "
+                         "и обоснуй решение. Для двустороннего предела выбирай both.",
+                         {k: payload[k] for k in ("query", "plan", "issues", "judge_feedback")})
+            calc = Calculation.model_validate(result.model_dump(exclude={"justification", "assessment"}))
+            step = ProofStep(id="s1", statement=f"{calc.expression} = {calc.expected} ({calc.domain})",
+                             justification=result.justification, goal=1, verification_type="symbolic",
+                             calculation=calc, depends_on=[], assumptions_used=[], source_ids=[])
+            proof = Proof(steps=[step], conclusion=calc.expected, unresolved_goals=[], assessment=result.assessment)
+        else:
+            proof = ask(get_gigachat_llm(0.15), Proof, instruction, payload)
         if state.get("revision"):
             fixed = {step.id: step for step in proof.steps}
             if set(fixed) != set(state["repair_ids"]) or len(fixed) != len(proof.steps):
