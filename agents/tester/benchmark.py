@@ -54,6 +54,7 @@ def run_benchmark_suite(graph, cases=None, max_cases=None, *, variant="F", retri
         code = out.get("sympy_code", "")
         verdict = out.get("verdict", "ERROR")
         computed = out.get("sympy_status") == "success"
+        latency = time.perf_counter() - start
         checks = {}
         if row["expected_verdict"]:
             checks["verdict"] = verdict == row["expected_verdict"]
@@ -80,6 +81,9 @@ def run_benchmark_suite(graph, cases=None, max_cases=None, *, variant="F", retri
             checks["review"] = bool(ids) and ids == set(out.get("checked_steps", [])) and not out.get("issues")
         row.update(variant=variant, split=case.get("split"), model_calls=usage.calls,
                    tokens=usage.tokens if usage.measured == usage.calls and usage.calls else None,
+                   issues=len(out.get("issues", [])),
+                   symbolic_matched=sum(r["status"] == "matched" for r in out.get("checks", [])),
+                   symbolic_attempts=sum(bool(r.get("code")) for r in out.get("checks", [])),
                    model_error=out.get("model_error"), steps=len(steps),
                    reviewed=len(ids.intersection(out.get("checked_steps", []))),
                    cited=len(citations), linked=sum(c in sources for c in citations),
@@ -91,7 +95,7 @@ def run_benchmark_suite(graph, cases=None, max_cases=None, *, variant="F", retri
             checks=checks, verdict=verdict, sympy_code=code, has_sympy=computed,
             sources_count=len(chunks), gaps_count=len(out.get("logical_gaps", [])),
             confidence_score=out.get("confidence_score", 0), iterations=out.get("iteration", 0),
-            latency_sec=round(time.perf_counter() - start, 3),
+            latency_sec=round(latency, 3),
             success=bool(checks) and all(checks.values()) and verdict != "ERROR"
                     and out.get("sympy_status") != "failed",
         )

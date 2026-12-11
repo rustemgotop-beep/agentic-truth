@@ -11,7 +11,7 @@ DRAFT = """В assessment оцени исходное утверждение ил
 с проверкой исходных условий. Для проверки чужого решения найди первый ошибочный переход.
 Шаги имеют id s1,s2,... и goal от 1 до числа подцелей. Ссылайся только на более ранние шаги.
 assumptions_used копируй дословно из given_assumptions. source_ids бери из поля id материалов.
-Обоснуй применимость каждой леммы. Для symbolic приложи calculation с expression, отдельным
+Обоснуй применимость каждой леммы. Для verify_identity обязателен хотя бы один symbolic шаг. Для symbolic приложи calculation с expression, отдельным
 expected, domain и direction (both, left, right). Например sp.diff(x**2,x) и 2*x.
 Доступны x,y,z,t,a,b,c,n,k, арифметика, sin,cos,tan,exp,log,sqrt,Abs,limit,diff,integrate,
 solve,series,simplify,summation,expand,factor. В solve ожидается список корней.

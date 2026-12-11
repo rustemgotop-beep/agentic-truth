@@ -10,17 +10,18 @@ def check_step(step):
     calc = step.calculation
     if not calc:
         return VerificationResult(step_id=step.id, status="review", details="Проверяет Скептик")
+    expression = SafeSymPyRunner.extract_code_line(calc.expression)
     ok, detail = SafeSymPyRunner.execute_expression(
-        calc.expression, expected=calc.expected, direction=calc.direction)
+        expression, expected=calc.expected, direction=calc.direction)
     if ok:
-        tree = ast.parse(calc.expression, mode="eval")
+        tree = ast.parse(expression, mode="eval")
         # Сокращения могут скрывать исключённые точки. Проверка области остаётся явной.
         if any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div) and not isinstance(n.right, ast.Constant)
-               for n in ast.walk(tree)) and "limit" not in calc.expression:
+               for n in ast.walk(tree)) and "limit" not in expression:
             detail += ". Проверить ненулевые знаменатели на указанной области"
-            return VerificationResult(step_id=step.id, status="review", details=detail, code=calc.expression)
+            return VerificationResult(step_id=step.id, status="review", details=detail, code=expression)
     return VerificationResult(step_id=step.id, status="matched" if ok else "failed",
-                              details=f"{detail} · область {calc.domain}", code=calc.expression)
+                              details=f"{detail} · область {calc.domain}", code=expression)
 
 
 def verify(plan: ProofPlan, proof: Proof, chunks, symbolic=True):

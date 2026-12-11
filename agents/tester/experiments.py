@@ -59,6 +59,9 @@ def main():
              (args.split == "prover" and c["prover"])]
     from core.config import config
     from dataclasses import replace
+    if not args.live:
+        import os
+        os.environ.update(LANGSMITH_TRACING="false", LANGCHAIN_TRACING_V2="false")
     if args.live and not config.gigachat_credentials:
         parser.error("Для --live нужен GIGACHAT_CREDENTIALS")
     reports = {}

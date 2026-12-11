@@ -78,7 +78,9 @@ def judge_node(state: State) -> dict:
     if route == "repair" and not targets:
         route = "replan"
     history = state.get("history", []) + [dict(iteration=iteration, verdict=verdict,
-        feedback=summary, proof=state.get("proof", {}), checks=state.get("checks", []),
+        feedback=summary, plan=state.get("plan", {}), proof=state.get("proof", {}),
+        route=route, source_ids=[c.get("id") for c in state.get("retrieved_chunks", [])],
+        checks=state.get("checks", []),
         findings=state.get("findings", []), repair_ids=sorted(targets))]
     return dict(verdict=verdict, confidence_score=score, judge_feedback=summary,
                 history=history, repair_ids=sorted(targets), route=route,

@@ -93,3 +93,33 @@ class Pipeline(unittest.TestCase):
         m = run_benchmark_suite(RunnableLambda(respond), [case])["metrics"]
         self.assertEqual(m["tool_match_rate"], 100)
         self.assertEqual(m["answer_accuracy"], 0)
+
+    def test_structured_client_round_trip_and_usage(self):
+        from contextlib import ExitStack
+        from langchain_core.messages import AIMessage
+        from langchain_core.outputs import ChatGeneration, ChatResult
+        from main import graph
+        model = GigaChat(credentials="placeholder")
+        answers = iter([
+            (ResearchPlan, dict(task_type="verify_identity", sub_queries=[], hypotheses=[])),
+            (ProofPlan, json.loads(PLAN)),
+            (Proof, json.loads(draft(dict(expression="sp.diff(x**2,x)", expected="2*x", domain="R")))),
+            (Review, dict(checked_steps=["s1"], findings=[], summary="Вычисление корректно")),
+            (Decision, dict(verdict="ACCEPT", confidence_score=.96, review_summary="Проверено")),
+        ])
+
+        def generate(*args, **kwargs):
+            schema, data = next(answers)
+            message = AIMessage(content="", tool_calls=[dict(name=schema.__name__, args=data, id="call")],
+                                usage_metadata=dict(input_tokens=10, output_tokens=5, total_tokens=15))
+            return ChatResult(generations=[ChatGeneration(message=message)])
+
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(GigaChat, "_generate", side_effect=generate))
+            for agent in ("orchestrator", "prover", "skeptic", "judge"):
+                stack.enter_context(patch(f"agents.{agent}.agent.get_gigachat_llm", return_value=model))
+            report = run_benchmark_suite(graph, [dict(query="Производная x²", expected_verdict="ACCEPT",
+                                                      answer="2*x", expected_tool="diff")])
+        self.assertTrue(report["results"][0]["success"], report["results"][0])
+        self.assertEqual(report["metrics"]["model_calls"], 5)
+        self.assertEqual(report["metrics"]["tokens"], 75)

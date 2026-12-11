@@ -86,6 +86,8 @@ def verify_steps(state):
     checks, issues = verify(ProofPlan.model_validate(state["plan"]), Proof.model_validate(state["proof"]),
                             state.get("retrieved_chunks", []), state.get("variant") not in ("A", "B"))
     calculations = [r for r in checks if r["code"]]
+    if state.get("task_type") == "verify_identity" and not calculations:
+        issues.append("Вычислительная задача требует проверяемого выражения")
     status = "skipped"
     if calculations:
         status = "failed" if any(r["status"] == "failed" for r in calculations) else "success"

@@ -26,6 +26,8 @@ def compute_evaluation_metrics(results):
         coverage=_rate(r.get("verdict") in ("ACCEPT","REJECT") for r in results),
         defect_match_rate=checked("defect"), answer_accuracy=checked("answer"),
         clarification_rate=checked("clarified"),
+        proof_rate=_rate(r.get("proof_available", False) for r in results if r.get("category") == "true"),
+        symbolic_match_rate=ratio("symbolic_matched", "symbolic_attempts"),
         citation_validity=ratio("linked", "cited"), step_review_rate=ratio("reviewed", "steps"),
         hit_at_3=_rate(0 < (r.get("source_rank") or 0) <= 3 for r in results if r.get("expected_source")),
         demo_tool_rate=_rate(r["demo_tool"] for r in results if "demo_tool" in r),
