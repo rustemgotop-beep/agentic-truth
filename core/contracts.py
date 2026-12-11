@@ -10,6 +10,7 @@ class Contract(BaseModel):
 
 
 class ResearchPlan(Contract):
+    """Определи тип задачи, гипотезы и поисковые запросы."""
     task_type: Literal["prove_theorem", "find_counterexample", "verify_identity",
                        "concept_explanation", "check_proof", "clarify"]
     sub_queries: list[str]
@@ -25,6 +26,8 @@ class Finding(Contract):
 
 
 class Review(Contract):
+    """Перечисли проверенные шаги, замечания и область действия контрпримера."""
+    assessment: Literal["ACCEPT", "REJECT", "INCONCLUSIVE"] = "INCONCLUSIVE"
     findings: list[Finding]
     summary: str = Field(min_length=1)
     counterexample: str = ""
@@ -33,6 +36,7 @@ class Review(Contract):
 
 
 class Decision(Contract):
+    """Вынеси мотивированный вердикт и укажи дальнейшее действие."""
     verdict: Literal["ACCEPT", "REJECT", "REVISE", "INCONCLUSIVE"]
     confidence_score: float = Field(ge=0, le=1)
     review_summary: str = Field(min_length=1)

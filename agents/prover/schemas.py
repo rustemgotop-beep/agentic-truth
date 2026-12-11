@@ -4,6 +4,7 @@ from core.contracts import Contract
 
 
 class ProofPlan(Contract):
+    """Сформулируй утверждение, условия, стратегию и подцели."""
     claim: str = Field(min_length=1)
     given_assumptions: list[str]
     missing_assumptions: list[str]
@@ -32,6 +33,8 @@ class ProofStep(Contract):
 
 
 class Proof(Contract):
+    """Верни последовательность обоснованных шагов и вывод."""
+    assessment: Literal["ACCEPT", "REJECT", "INCONCLUSIVE"] = "INCONCLUSIVE"
     steps: list[ProofStep] = Field(min_length=1, max_length=16)
     conclusion: str = Field(min_length=1)
     unresolved_goals: list[str]

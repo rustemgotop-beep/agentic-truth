@@ -45,6 +45,7 @@ class State(TypedDict, total=False):
     proof: dict
     checks: list[dict]
     issues: list[str]
+    review_verdict: str
     findings: list[dict]
     checked_steps: list[str]
     counterexample_scope: str

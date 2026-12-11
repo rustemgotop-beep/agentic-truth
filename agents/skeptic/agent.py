@@ -56,7 +56,7 @@ def skeptic_node(state: State) -> Dict[str, Any]:
                     counterexample=text, counterexample_scope="weakened" if text else "none",
                     con_evidence="Независимая проверка недоступна. " + text)
     lines = [f"{f.step_id} ({f.severity}) {f.reason} → {f.correction}" for f in review.findings]
-    return dict(critique_unavailable=False, logical_gaps=lines,
+    return dict(review_verdict=review.assessment, critique_unavailable=False, logical_gaps=lines,
                 findings=[f.model_dump() for f in review.findings], checked_steps=review.checked_steps,
                 counterexample=review.counterexample, counterexample_scope=review.scope,
                 con_evidence="\n\n".join([review.summary, *lines, review.counterexample]))

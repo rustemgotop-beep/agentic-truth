@@ -10,7 +10,27 @@ def compute_evaluation_metrics(results):
     def checked(key):
         return _rate(r["checks"][key] for r in results if key in r.get("checks", {}))
 
+    from math import ceil
+    latency = sorted(r.get("latency_sec", 0) for r in results)
+    def ratio(a, b):
+        total = sum(r.get(b, 0) for r in results)
+        return round(sum(r.get(a, 0) for r in results) * 100 / total, 1) if total else None
+    measured = [r["tokens"] for r in results if r.get("tokens") is not None]
     return dict(
+        p95_sec=latency[ceil(.95 * len(latency))-1] if latency else None,
+        model_calls=sum(r.get("model_calls", 0) for r in results),
+        tokens=sum(measured) if measured else None, token_rows=len(measured),
+        model_error_count=sum(bool(r.get("model_error")) for r in results),
+        revision_rate=_rate(r.get("revisions", 0)>0 for r in results),
+        revision_success=_rate(r.get("success", False) for r in results if r.get("revisions")),
+        coverage=_rate(r.get("verdict") in ("ACCEPT","REJECT") for r in results),
+        defect_match_rate=checked("defect"), answer_accuracy=checked("answer"),
+        clarification_rate=checked("clarified"),
+        citation_validity=ratio("linked", "cited"), step_review_rate=ratio("reviewed", "steps"),
+        hit_at_3=_rate(0 < (r.get("source_rank") or 0) <= 3 for r in results if r.get("expected_source")),
+        demo_tool_rate=_rate(r["demo_tool"] for r in results if "demo_tool" in r),
+        false_accept_rate=_rate(r.get("verdict") == "ACCEPT" for r in results if r.get("expected_verdict")=="REJECT"),
+
         total_cases=len(results),
         avg_latency_sec=round(sum(r.get("latency_sec", 0) for r in results) / max(len(results), 1), 3),
         verdict_accuracy=checked("verdict"), source_hit_rate=checked("source"), tool_match_rate=checked("tool"),
@@ -34,9 +54,17 @@ def format_markdown_report(metrics, results):
         f"Ошибок запуска **{metrics['error_count']}**.",
         "", "Каждый показатель учитывает только задачи с соответствующей разметкой. "
         "Наличие источника в выдаче и вызов функции не гарантируют правильность доказательства.", "",
+        f"Решено с вердиктом **{percent(metrics['coverage'])}**. p95 **{metrics['p95_sec']} с**. "
+        f"Вызовов модели **{metrics['model_calls']}**. Токенов **{metrics['tokens'] or '—'}** "
+        f"(данные по {metrics['token_rows']} задачам).",
+        f"Проверено шагов **{percent(metrics['step_review_rate'])}**. "
+        f"Ссылки на известные ID **{percent(metrics['citation_validity'])}**. "
+        f"Повторная работа **{percent(metrics['revision_rate'])}**.", "",
         "| Проверка | Совпадения | Доля |", "|---|---:|---:|",
     ]
-    for name, key in [("Вердикт", "verdict"), ("Источник в выдаче", "source"), ("Вычисление нужным инструментом", "tool")]:
+    for name, key in [("Вердикт", "verdict"), ("Источник в выдаче", "source"), ("Инструмент на шаге", "tool"),
+                      ("Эталон вычисления", "answer"), ("Признак ошибки в разборе", "defect"),
+                      ("Запрошено уточнение", "clarified")]:
         values = [r["checks"][key] for r in results if key in r.get("checks", {})]
         lines.append(f"| {name} | {sum(values)}/{len(values)} | {percent(_rate(values))} |")
     lines.extend(["", "| Задача | Ожидалось | Получено | Расхождения |", "|---|---|---|---|"])
