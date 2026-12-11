@@ -34,6 +34,13 @@ def decompose_conditions_node(state):
 def retrieve_lemmas(state):
     chunks = list(state.get("retrieved_chunks", []))
     if state.get("variant") != "A" and not state.get("revision"):
+        if chunks and state.get("retrieval", "hybrid") == "hybrid":
+            primary = qdrant_store.get_theorem_by_id(chunks[0].get("id")) or {}
+            for key in primary.get("dependencies", [])[:3]:
+                item = qdrant_store.get_theorem_by_id(key)
+                if item and key not in {c.get("id") for c in chunks}:
+                    chunks.append(dict(id=key, source=item["source"], content=item["content"],
+                                       origin="Qdrant · опорная лемма"))
         for lemma in state["plan"]["required_lemmas"][:4]:
             for item in qdrant_store.search(lemma, top_k=1, min_score=0.15):
                 if item["id"] not in {c.get("id") for c in chunks}:

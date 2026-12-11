@@ -6,6 +6,7 @@ Orchestrator / Coordinator Agent (Рустем Галеев: Task Planning & Mul
 3. Multi-Query RAG-поиск в векторной базе данных Qdrant со слиянием и дедупликацией первоисточников.
 4. Управление итеративным циклом рефлексии (Self-Reflection Handling).
 """
+from core.topics import topic
 import json
 import re
 from typing import Dict, Any, List
@@ -46,13 +47,13 @@ def _generate_fallback_plan(query: str, iteration: int) -> Dict[str, Any]:
     sub_queries = [query]
     hypotheses = []
 
-    if "ролл" in q_lower:
+    if topic(query) == "rolle_theorem":
         sub_queries.extend([
             "Вторая теорема Вейерштрасса о достижении максимума и минимума",
             "Лемма Ферма о равенстве нулю производной в точке экстремума"
         ])
         hypotheses.append("Если функция постоянна, f'(x) = 0 тривиально; если нет — экстремум внутри отрезка дает нуль производной.")
-    elif "лагранж" in q_lower:
+    elif topic(query) == "lagrange_theorem":
         sub_queries.extend([
             "Теорема Ролля о нуле производной",
             "Теорема о конечном приращении вспомогательная секущая"
@@ -70,13 +71,13 @@ def _generate_fallback_plan(query: str, iteration: int) -> Dict[str, Any]:
             "Многочлен Тейлора локальное полиномиальное приближение"
         ])
         hypotheses.append("Остаточный член выводится с помощью многократного интегрирования или теоремы Коши о среднем.")
-    elif "предел" in q_lower or "sin" in q_lower:
+    elif topic(query) == "first_remarkable_limit":
         sub_queries.extend([
             "Первый замечательный предел синус на дугу",
             "Теорема о зажатой функции двух милиционеров"
         ])
         hypotheses.append("Опирается на тригонометрическое неравенство cos(x) < sin(x)/x < 1 на интервале (0, pi/2).")
-    elif "интеграл" in q_lower or "ньютон" in q_lower:
+    elif topic(query) == "newton_leibniz":
         sub_queries.extend([
             "Формула Ньютона Лейбница определенный интеграл",
             "Теорема о дифференцировании интеграла по верхнему пределу"
