@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: agentic-truth
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: WORKSPACE_USER
+        value: student
+      - key: WORKSPACE_PASSWORD
+        generateValue: true
+      - key: GIGACHAT_MODEL
+        value: GigaChat-3-Ultra
+      - key: GIGACHAT_SCOPE
+        value: GIGACHAT_API_PERS
+      - key: GIGACHAT_BASE_URL
+        value: https://api.giga.chat/v1

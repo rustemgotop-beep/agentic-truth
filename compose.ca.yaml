@@ -1,0 +1,11 @@
+services:
+  app:
+    environment:
+      GIGACHAT_CA_BUNDLE_FILE: /run/secrets/gigachat-ca.pem
+    volumes:
+      - type: bind
+        source: ${GIGACHAT_CA_BUNDLE_FILE:?Provide the path to your public CA bundle}
+        target: /run/secrets/gigachat-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
