@@ -866,6 +866,11 @@
       },
       "Reports": {
         "properties": {
+          "five_agents_markdown": {
+            "default": "",
+            "title": "Five Agents Markdown",
+            "type": "string"
+          },
           "models": {
             "additionalProperties": true,
             "title": "Models",

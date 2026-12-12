@@ -179,3 +179,17 @@ QDRANT_PATH=:memory: python -m agents.tester.retrieval
 ```bash
 QDRANT_PATH=:memory: LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false python -m agents.tester.models --live --output model-run.json
 ```
+
+### Проверка пяти ролей
+
+[Сквозной отчёт](reports/five-agents.md) содержит результаты 100 задач и повторную проверку изменённых маршрутов. [Автономный контроль](reports/five-agents-offline.json) показывает поведение без доступа к модели. При работе с моделью используются токены GigaChat. Ниже команды для нового прогона без изменения опубликованных измерений.
+
+```bash
+export QDRANT_PATH=:memory: TAVILY_API_KEY='' LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false
+GIGACHAT_CREDENTIALS='' .venv/bin/python -m agents.tester.full --output /tmp/agentic-offline.json
+.venv/bin/python -m agents.tester.full --live --output /tmp/agentic-live.json
+```
+
+Повтор команды с тем же файлом продолжает прерванный прогон при совпадении модели и хеша кода. Для нового независимого прогона укажи новый путь. Сравнение использует режим hybrid и встроенный корпус. Tester передаёт в граф текст задачи, вариант и режим поиска. Разметка остаётся в оценщике. Роль Tester не создаёт лишний запрос модели.
+
+Для воспроизведения исходного замера используй версию `5f944d3`. На версии `5c0796c` проверяются две изменённые категории и положительные контроли через `.venv/bin/python -m scripts.check_review` с теми же переменными окружения. Скрипт продолжает файл reports/review-final.json. Затем `.venv/bin/python -m scripts.complete_evaluation` включает 40 измеренных задач без дополнительных контролей и запускает остальные 60. Итоговый файл reports/full-final.json содержит ровно 100 уникальных задач. Для самостоятельного прогона без изменения сохранённых файлов используй команду agents.tester.full выше. Генератор `.venv/bin/python scripts/scorecard.py` собирает отчёт из зафиксированных измерений без обращения к модели.

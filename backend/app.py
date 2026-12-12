@@ -110,7 +110,9 @@ def metrics(request: Request) -> s.Metrics:
 @router.get("/reports")
 def reports() -> s.Reports:
     folder = ROOT / "reports"
-    return dict(models=json.loads((folder/"models.json").read_text(encoding="utf-8")),
+    audit = folder / "five-agents.md"
+    return dict(five_agents_markdown=audit.read_text(encoding="utf-8") if audit.is_file() else "",
+                models=json.loads((folder/"models.json").read_text(encoding="utf-8")),
                 retrieval_markdown=(folder/"retrieval-v1.1.md").read_text(encoding="utf-8"),
                 offline_markdown=(folder/"offline.md").read_text(encoding="utf-8"))
 

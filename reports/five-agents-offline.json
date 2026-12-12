@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "model": null,
+    "retrieval": "hybrid",
+    "source_hash": "bffc5f41b16f784cf3c3c7e8f452060f6b0afbf931b93a25967ba3a81139aa48"
+  },
+  "metrics": {
+    "p95_sec": 0.156,
+    "model_calls": 0,
+    "tokens": null,
+    "token_rows": 0,
+    "model_error_count": 85,
+    "no_progress_count": 0,
+    "tool_error_count": 0,
+    "revision_rate": 0.0,
+    "revision_success": null,
+    "coverage": 0.0,
+    "defect_match_rate": 0.0,
+    "answer_accuracy": 0.0,
+    "clarification_rate": 100.0,
+    "proof_rate": 0.0,
+    "symbolic_match_rate": null,
+    "citation_validity": null,
+    "step_review_rate": null,
+    "hit_at_3": 94.3,
+    "demo_tool_rate": 10.0,
+    "false_accept_rate": 0.0,
+    "retrieval_fallbacks": 0,
+    "formal_match_rate": null,
+    "total_cases": 100,
+    "avg_latency_sec": 0.022,
+    "verdict_accuracy": 15.0,
+    "source_hit_rate": 94.3,
+    "tool_match_rate": 0.0,
+    "pass_rate": 15.0,
+    "inconclusive_count": 100,
+    "false_accept_count": 0,
+    "error_count": 0
+  }
+}

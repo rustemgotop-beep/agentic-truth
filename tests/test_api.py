@@ -161,7 +161,10 @@ class ApiTests(unittest.TestCase):
             for count in (1, 0):
                 r = c.post(API+"/pdf/import", files=files, data={"selected_ids": data["items"][0]["id"]})
                 self.assertEqual(r.json()["added"], count)
-            self.assertEqual(c.get(API+"/reports").status_code, 200)
+            reports = c.get(API+"/reports")
+            self.assertEqual(reports.status_code, 200)
+            expected = (Path(__file__).resolve().parents[1] / "reports/five-agents.md").read_text()
+            self.assertEqual(reports.json()["five_agents_markdown"], expected)
             self.assertIn("/api/v1/runs", c.get("/openapi.json").json()["paths"])
 
     @unittest.skipUnless(os.getenv("AT_TEST_POSTGRES"), "Отдельный тестовый PostgreSQL не настроен")

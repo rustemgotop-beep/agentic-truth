@@ -213,3 +213,4 @@ class Reports(BaseModel):
     models: dict
     retrieval_markdown: str
     offline_markdown: str
+    five_agents_markdown: str = ""
