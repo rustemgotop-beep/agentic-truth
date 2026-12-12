@@ -1,18 +1,61 @@
 """Детерминированные проверки. Математические переходы отдельно рассматривает Skeptic."""
 import ast
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 from agents.prover.schemas import Proof, ProofPlan, VerificationResult
 from tools.sympy_verifier import SafeSymPyRunner
 
 
+class Substitute(ast.NodeTransformer):
+    def visit_Call(self, node):
+        if not isinstance(node.func, ast.Attribute) or node.func.attr != "subs":
+            return self.generic_visit(node)
+        if (node.keywords or len(node.args) != 2 or not isinstance(node.args[0], ast.Name)
+                or node.args[0].id not in set("xyztabc")
+                or not isinstance(node.args[1], ast.Constant) or type(node.args[1].value) is not int):
+            raise ValueError
+        body = node.func.value
+        for part in ast.walk(body):
+            if isinstance(part, ast.Call) and not (isinstance(part.func, ast.Name)
+                    and part.func.id in ("exp", "sin", "cos")):
+                raise ValueError
+
+        class Replace(ast.NodeTransformer):
+            def visit_Name(self, name):
+                return node.args[1] if name.id == node.args[0].id else name
+        return Replace().visit(body)
+
+
+def assumption_key(text):
+    # Сохраняем знаки, порядок и границы интегрирования.
+    text = re.sub(r"\$([^$]+)\$", r"\1", text.strip())
+    return text.replace(r"\int", "∫").replace("−", "-").replace("₀", "_0").replace("¹", "^1")
+
+
+def normalize(code):
+    # e не входит в список переменных проверяющего процесса.
+    code = re.sub(r"\be\b", "E", code)
+    if ".subs" not in code:
+        return code
+    tree = Substitute().visit(ast.parse(code, mode="eval"))
+    return ast.unparse(tree)
+
+
 def check_step(step):
     calc = step.calculation
-    if not calc:
+    if step.verification_type != "symbolic" or not calc:
         return VerificationResult(step_id=step.id, status="review", details="Проверяет Скептик")
     expression = SafeSymPyRunner.extract_code_line(calc.expression)
+    expected = calc.expected
+    # Разрешаем только подстановку целого числа в простую арифметику.
+    try:
+        expression = normalize(expression)
+        expected = normalize(expected)
+    except (ValueError, SyntaxError, RecursionError):
+        expression, expected = calc.expression, calc.expected
     ok, detail = SafeSymPyRunner.execute_expression(
-        expression, expected=calc.expected, direction=calc.direction)
+        expression, expected=expected, direction=calc.direction)
     if ok:
         tree = ast.parse(expression, mode="eval")
         # Сокращения могут скрывать исключённые точки. Проверка области остаётся явной.
@@ -20,7 +63,14 @@ def check_step(step):
                for n in ast.walk(tree)) and "limit" not in expression:
             detail += ". Проверить ненулевые знаменатели на указанной области"
             return VerificationResult(step_id=step.id, status="review", details=detail, code=expression)
-    return VerificationResult(step_id=step.id, status="matched" if ok else "failed",
+    if ok and (expression != calc.expression or expected != calc.expected):
+        detail += " · запись выражения нормализована"
+    failure = None
+    if not ok:
+        mismatch = ("Вычислено ", "Наборы решений различаются", "Односторонние пределы различаются",
+                    "Сравнение вернуло False")
+        failure = "mismatch" if any(msg in detail for msg in mismatch) else "technical"
+    return VerificationResult(step_id=step.id, status="matched" if ok else "failed", failure_kind=failure,
                               details=f"{detail} · область {calc.domain}", code=expression)
 
 
@@ -31,12 +81,11 @@ def verify(plan: ProofPlan, proof: Proof, chunks, symbolic=True):
     for step in proof.steps:
         if step.id in seen or set(step.depends_on) - seen:
             issues.append(f"{step.id} — повтор или неверная зависимость")
-        if set(step.assumptions_used) - set(plan.given_assumptions):
+        if set(map(assumption_key, step.assumptions_used)) - set(map(assumption_key, plan.given_assumptions)):
             issues.append(f"{step.id} — добавлено условие")
         if set(step.source_ids) - ids:
             issues.append(f"{step.id} — неизвестный источник")
-        if step.verification_type == "theorem_application" and not step.source_ids:
-            issues.append(f"{step.id} — отсутствует ссылка на лемму")
+
         if step.verification_type == "symbolic" and not step.calculation:
             issues.append(f"{step.id} — отсутствует вычисление")
         seen.add(step.id)

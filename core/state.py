@@ -30,7 +30,7 @@ class State(TypedDict, total=False):
     assumptions: List[str]
     sympy_code: str
     sympy_result: str
-    sympy_status: Literal["success", "failed", "skipped"]
+    sympy_status: Literal["success", "failed", "skipped", "review"]
     proof_graph: dict
 
     # 3. Поля Skeptic Agent (Member 3)
@@ -51,6 +51,11 @@ class State(TypedDict, total=False):
     checked_steps: list[str]
     counterexample_scope: str
     repair_ids: list[str]
+    warnings: list[str]
+    repair_failed: bool
+    decision_reason: str
+    decision_code: str
+    round_limit: int
     route: str
     history: list[dict]
     clarification: str

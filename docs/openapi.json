@@ -956,6 +956,16 @@
             "title": "Critique Unavailable",
             "type": "boolean"
           },
+          "decision_code": {
+            "default": "",
+            "title": "Decision Code",
+            "type": "string"
+          },
+          "decision_reason": {
+            "default": "",
+            "title": "Decision Reason",
+            "type": "string"
+          },
           "final_answer": {
             "title": "Final Answer",
             "type": "string"
@@ -1060,6 +1070,17 @@
             "title": "Retrieved Chunks",
             "type": "array"
           },
+          "round_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Limit"
+          },
           "sympy_code": {
             "default": "",
             "title": "Sympy Code",
@@ -1088,6 +1109,14 @@
             ],
             "title": "Verdict",
             "type": "string"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1100,12 +1129,30 @@
       },
       "Round": {
         "properties": {
+          "blockers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
           "checks": {
             "items": {
               "$ref": "#/components/schemas/VerificationResult"
             },
             "title": "Checks",
             "type": "array"
+          },
+          "decision_code": {
+            "default": "",
+            "title": "Decision Code",
+            "type": "string"
+          },
+          "decision_reason": {
+            "default": "",
+            "title": "Decision Reason",
+            "type": "string"
           },
           "feedback": {
             "title": "Feedback",
@@ -1139,6 +1186,11 @@
             "title": "Repair Ids",
             "type": "array"
           },
+          "round_limit": {
+            "default": 2,
+            "title": "Round Limit",
+            "type": "integer"
+          },
           "route": {
             "title": "Route",
             "type": "string"
@@ -1153,6 +1205,14 @@
           "verdict": {
             "title": "Verdict",
             "type": "string"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1425,6 +1485,21 @@
           "details": {
             "title": "Details",
             "type": "string"
+          },
+          "failure_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "technical",
+                  "mismatch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Kind"
           },
           "status": {
             "enum": [

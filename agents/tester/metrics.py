@@ -21,6 +21,8 @@ def compute_evaluation_metrics(results):
         model_calls=sum(r.get("model_calls", 0) for r in results),
         tokens=sum(measured) if measured else None, token_rows=len(measured),
         model_error_count=sum(bool(r.get("model_error")) for r in results),
+        no_progress_count=sum(r.get("decision_code") == "no_progress" for r in results),
+        tool_error_count=sum(r.get("decision_code") == "tool_error" for r in results),
         revision_rate=_rate(r.get("revisions", 0)>0 for r in results),
         revision_success=_rate(r.get("success", False) for r in results if r.get("revisions")),
         coverage=_rate(r.get("verdict") in ("ACCEPT","REJECT") for r in results),

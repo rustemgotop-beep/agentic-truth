@@ -61,3 +61,4 @@ class VerificationResult(Contract):
     status: Literal["matched", "failed", "review", "skipped"]
     details: str
     code: str = ""
+    failure_kind: Literal["technical", "mismatch"] | None = None

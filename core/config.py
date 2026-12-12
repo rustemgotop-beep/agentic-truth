@@ -20,7 +20,7 @@ class AppConfig:
     tavily_api_key: str = os.getenv("TAVILY_API_KEY", "").strip().strip("\"'")
 
     # Параметры графа
-    max_research_iterations: int = 2
+    max_research_iterations: int = 3
 
 
 config = AppConfig()

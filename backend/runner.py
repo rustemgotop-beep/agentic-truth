@@ -63,6 +63,9 @@ class Runner:
                         state.update(change)
                         iteration = state.get("iteration", iteration)
                     data = dict(node=node, agent=AGENTS.get(node, "Prover"), iteration=iteration)
+                    if node == "verifier":
+                        data.update({k: change[k] for k in ("verdict", "decision_reason", "decision_code",
+                                    "repair_ids", "route", "round_limit") if k in change})
                     if self.store.transition(rid, "step", data=data)["status"] != "running":
                         return
             for key in ("proof", "plan"):

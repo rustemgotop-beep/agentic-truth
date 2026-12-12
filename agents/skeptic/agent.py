@@ -43,7 +43,12 @@ def skeptic_node(state: State) -> Dict[str, Any]:
     Проводит Red-Team тестирование доказательства Prover и формирует контрпримеры.
     """
     payload = {k: state.get(k) for k in ("query", "task_type", "plan", "proof", "checks",
-                                        "issues", "pro_evidence", "retrieved_chunks")}
+                                        "issues", "warnings", "pro_evidence", "retrieved_chunks")}
+    if state.get("proof_unavailable") or state.get("repair_failed") or any(
+            r.get("failure_kind") == "technical" for r in state.get("checks", [])):
+        return dict(critique_unavailable=True, findings=[], checked_steps=[], logical_gaps=[],
+                    counterexample="", counterexample_scope="none", review_verdict="INCONCLUSIVE",
+                    con_evidence="Независимая проверка пропущена до получения проверяемого решения.")
     try:
         review = ask(get_gigachat_llm(0.2), Review, REVIEW, payload)
     except Exception:

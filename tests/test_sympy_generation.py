@@ -104,7 +104,8 @@ class TestSympyGeneration(unittest.TestCase):
             lambda _: '{"verdict": "ACCEPT", "confidence_score": 0.99, "review_summary": "OK"}'
         )):
             verdict = judge_node(graph_state)
-        self.assertEqual(verdict["verdict"], "REVISE")
+        self.assertEqual(verdict["verdict"], "INCONCLUSIVE")
+        self.assertEqual(verdict["decision_code"], "tool_error")
         self.assertLessEqual(verdict["confidence_score"], 0.5)
 
     def test_empty_code_is_repaired(self):

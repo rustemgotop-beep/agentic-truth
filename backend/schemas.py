@@ -86,6 +86,11 @@ class Evidence(BaseModel):
 
 
 class Round(BaseModel):
+    decision_reason: str = ""
+    decision_code: str = ""
+    round_limit: int = 2
+    blockers: list[str] = []
+    warnings: list[str] = []
     iteration: int
     verdict: str
     feedback: str
@@ -105,6 +110,10 @@ class Lean(BaseModel):
 
 
 class Result(BaseModel):
+    decision_reason: str = ""
+    decision_code: str = ""
+    round_limit: int | None = None
+    warnings: list[str] = []
     verdict: Literal["ACCEPT", "REJECT", "INCONCLUSIVE", "REVISE"]
     task_type: str
     final_answer: str

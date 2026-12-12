@@ -7,6 +7,7 @@ Orchestrator / Coordinator Agent (Рустем Галеев: Task Planning & Mul
 4. Управление итеративным циклом рефлексии (Self-Reflection Handling).
 """
 from core.topics import topic
+from agents.prover.direct import power_limit
 import json
 import re
 from typing import Dict, Any, List
@@ -102,6 +103,9 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
     """
     query = state["query"].strip()
     iteration = state.get("iteration", 0) + 1
+    if power_limit(query) and iteration == 1:
+        return dict(query=query, iteration=1, task_type="verify_identity", sub_queries=[],
+                    hypotheses=[], retrieved_chunks=[], context_text="", clarification="")
     try:
         plan = ask(get_gigachat_llm(), ResearchPlan, PLAN, {
             "query": query, "feedback": state.get("judge_feedback", "")}).model_dump()

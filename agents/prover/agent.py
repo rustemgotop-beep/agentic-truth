@@ -8,6 +8,7 @@ from tools.sympy_verifier import run_model_verification
 from agents.prover.offline import lesson, outline
 from agents.prover.evidence import build_evidence, structured_evidence
 from agents.prover.prompts import PLAN, DRAFT, SYMPY_CODE_PROMPT
+from agents.prover.direct import power_limit
 from agents.prover.schemas import ProofPlan, Proof, DirectCalculation, Calculation, ProofStep
 from agents.prover.verification import verify, render
 from rag import qdrant_store, retrieve_multi_query_knowledge
@@ -19,6 +20,10 @@ class ProverState(State, total=False):
 
 def decompose_conditions_node(state):
     query = state["query"]
+    if power_limit(query) and state.get("iteration", 1) == 1:
+        plan = ProofPlan(claim=query, given_assumptions=[], missing_assumptions=[],
+                         strategy="Непрерывность многочлена", required_lemmas=[], subgoals=[query])
+        return dict(plan=plan.model_dump(), assumptions=[], revision=False)
     if state.get("route") == "repair" and state.get("proof") and state.get("repair_ids"):
         return {"revision": True}
     try:
@@ -66,7 +71,17 @@ def synthesize_proof_node(state):
     if state.get("revision"):
         instruction += " Верни только заменяемые шаги repair_ids с прежними ID, новый вывод и остаток проблем."
     try:
-        if (state.get("task_type") == "verify_identity" and len(state["plan"]["subgoals"]) == 1
+        direct = power_limit(state["query"])
+        if direct and state.get("iteration", 1) == 1:
+            point, power = direct
+            value = str(point**power)
+            calc = Calculation(expression=f"sp.limit(x**{power}, x, {point})", expected=value, domain="R")
+            step = ProofStep(id="s1", statement=f"{state['query']} = {value}", goal=1,
+                             justification=f"Многочлен непрерывен на ℝ. Подставляем x = {point}.",
+                             verification_type="symbolic", calculation=calc, depends_on=[],
+                             assumptions_used=[], source_ids=[])
+            proof = Proof(steps=[step], conclusion=value, unresolved_goals=[], assessment="ACCEPT")
+        elif (state.get("task_type") == "verify_identity" and len(state["plan"]["subgoals"]) == 1
                 and state["query"].lower().startswith(("вычисли", "найди производную", "посчитай"))
                 and (not state.get("revision") or state["repair_ids"] == ["s1"])):
             result = ask(get_gigachat_llm(0.15), DirectCalculation,
@@ -88,9 +103,11 @@ def synthesize_proof_node(state):
                 raise ValueError("Неверные ID исправлений")
             old = Proof.model_validate(state["proof"])
             proof.steps = [fixed.get(step.id, step) for step in old.steps]
-        return dict(proof=proof.model_dump(), proof_unavailable=False, model_error="",
+        return dict(proof=proof.model_dump(), proof_unavailable=False, repair_failed=False, model_error="",
                     pro_evidence=render(proof, state.get("retrieved_chunks", [])))
     except Exception as exc:
+        if state.get("revision") and state.get("proof"):
+            return dict(model_error=type(exc).__name__, repair_failed=True)
         return dict(proof={}, proof_unavailable=True, model_error=type(exc).__name__)
 
 
@@ -109,13 +126,19 @@ def offline(state):
 def verify_steps(state):
     checks, issues = verify(ProofPlan.model_validate(state["plan"]), Proof.model_validate(state["proof"]),
                             state.get("retrieved_chunks", []), state.get("variant") not in ("A", "B"))
+    warnings = [f"{s['id']} — нет ссылки, проверьте применимость леммы"
+                for s in state["proof"]["steps"] if s["verification_type"] == "theorem_application"
+                and not s["source_ids"]]
+    if state.get("repair_failed"):
+        issues.append("Не удалось применить исправление. Сохранён предыдущий вариант.")
     calculations = [r for r in checks if r["code"]]
     if state.get("task_type") == "verify_identity" and not calculations:
         issues.append("Вычислительная задача требует проверяемого выражения")
     status = "skipped"
     if calculations:
-        status = "failed" if any(r["status"] == "failed" for r in calculations) else "success"
-    return dict(checks=checks, issues=issues, sympy_status=status,
+        status = ("failed" if any(r["status"] == "failed" for r in calculations)
+                  else "review" if any(r["status"] == "review" for r in calculations) else "success")
+    return dict(checks=checks, issues=issues, warnings=warnings, sympy_status=status,
                 sympy_code="\n".join(r["code"] for r in calculations),
                 sympy_result="\n".join(f"{r['step_id']} · {r['status']} · {r['details']}" for r in calculations))
 

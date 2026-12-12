@@ -62,3 +62,9 @@ data: {"run_id":"...","node":"coordinator","agent":"Orchestrator","iteration":1}
 - HTTP 401 — недействительный ключ, 403 — адрес не разрешён, 404 — объект отсутствует, 409 — конфликт, 422 — ошибка данных, 429 — очередь заполнена. Ошибки содержат detail (строка либо массив ошибок валидации).
 
 Для обновления схемы выполните `python -m backend.export_openapi`. Тесты запускаются командой `python -m unittest tests.test_api`. Для PostgreSQL задайте AT_TEST_POSTGRES только для отдельной пустой тестовой базы.
+
+## Причины пересмотра
+
+Событие step узла verifier передаёт verdict, decision_code, decision_reason, round_limit, route и repair_ids. Следующий раунд нужен только при REVISE. Значения route — repair, retrieve, replan или finish. Номер фактического раунда задаёт iteration. Лимит обычно равен двум. Для prove_theorem и check_proof с пятью и более шагами возможен третий раунд при изменении доказательства и уменьшении числа препятствий. В эксперименте E разрешён один раунд.
+
+В result и записях result.history доступны decision_code, decision_reason, round_limit и warnings. В history также есть blockers. История включает последнее решение Судьи. Для старых запусков, уточнений и Lean новые поля могут быть пустыми. В checks статус review оставляет шаг на содержательную проверку. Для failed поле failure_kind различает technical и mismatch. В символьных выражениях E и отдельное e обозначают число Эйлера. Подробнее о показе состояний в [задании для интерфейса](FRONTEND_ROUNDS_PROMPT.md).
