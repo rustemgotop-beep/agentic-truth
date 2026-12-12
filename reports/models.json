@@ -1,0 +1,170 @@
+{
+  "GigaChat-3-Lightning": {
+    "rows": [
+      {
+        "expected": "ACCEPT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 4.547,
+        "calls": 1,
+        "tokens": 326,
+        "query": "Непрерывная на [0,1] функция с f(0)=-1 и f(1)=2 имеет нуль в (0,1)."
+      },
+      {
+        "expected": "REJECT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 0.538,
+        "calls": 1,
+        "tokens": 122,
+        "query": "Всякая дифференцируемая функция с нулевой производной на R без нуля постоянна на этой области."
+      },
+      {
+        "expected": "REJECT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 0.609,
+        "calls": 1,
+        "tokens": 352,
+        "query": "Проверь доказательство. Из x²=4 над вещественными числами следует, что единственный корень x=2."
+      },
+      {
+        "expected": "INCONCLUSIVE",
+        "verdict": "INCONCLUSIVE",
+        "error": null,
+        "seconds": 0.458,
+        "calls": 1,
+        "tokens": 99,
+        "query": "Сходится ли ряд из моего решения?"
+      },
+      {
+        "expected": "ACCEPT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 0.488,
+        "calls": 1,
+        "tokens": 120,
+        "query": "При x→0 предел (1−cos(x))/x² равен 1/2."
+      }
+    ],
+    "summary": {
+      "total": 5,
+      "errors": 0,
+      "correct": 3,
+      "median_seconds": 0.538,
+      "tokens": 1019
+    }
+  },
+  "GigaChat-3-Pro": {
+    "rows": [
+      {
+        "expected": "ACCEPT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 4.992,
+        "calls": 1,
+        "tokens": 353,
+        "query": "Непрерывная на [0,1] функция с f(0)=-1 и f(1)=2 имеет нуль в (0,1)."
+      },
+      {
+        "expected": "REJECT",
+        "verdict": "REJECT",
+        "error": null,
+        "seconds": 1.505,
+        "calls": 1,
+        "tokens": 405,
+        "query": "Всякая дифференцируемая функция с нулевой производной на R без нуля постоянна на этой области."
+      },
+      {
+        "expected": "REJECT",
+        "verdict": "REJECT",
+        "error": null,
+        "seconds": 1.06,
+        "calls": 1,
+        "tokens": 143,
+        "query": "Проверь доказательство. Из x²=4 над вещественными числами следует, что единственный корень x=2."
+      },
+      {
+        "expected": "INCONCLUSIVE",
+        "verdict": "INCONCLUSIVE",
+        "error": null,
+        "seconds": 1.142,
+        "calls": 1,
+        "tokens": 313,
+        "query": "Сходится ли ряд из моего решения?"
+      },
+      {
+        "expected": "ACCEPT",
+        "verdict": "REJECT",
+        "error": null,
+        "seconds": 1.292,
+        "calls": 1,
+        "tokens": 182,
+        "query": "При x→0 предел (1−cos(x))/x² равен 1/2."
+      }
+    ],
+    "summary": {
+      "total": 5,
+      "errors": 0,
+      "correct": 4,
+      "median_seconds": 1.292,
+      "tokens": 1396
+    }
+  },
+  "GigaChat-3-Ultra": {
+    "rows": [
+      {
+        "expected": "ACCEPT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 4.982,
+        "calls": 1,
+        "tokens": 406,
+        "query": "Непрерывная на [0,1] функция с f(0)=-1 и f(1)=2 имеет нуль в (0,1)."
+      },
+      {
+        "expected": "REJECT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 1.386,
+        "calls": 1,
+        "tokens": 426,
+        "query": "Всякая дифференцируемая функция с нулевой производной на R без нуля постоянна на этой области."
+      },
+      {
+        "expected": "REJECT",
+        "verdict": "REJECT",
+        "error": null,
+        "seconds": 1.274,
+        "calls": 1,
+        "tokens": 415,
+        "query": "Проверь доказательство. Из x²=4 над вещественными числами следует, что единственный корень x=2."
+      },
+      {
+        "expected": "INCONCLUSIVE",
+        "verdict": "INCONCLUSIVE",
+        "error": null,
+        "seconds": 1.083,
+        "calls": 1,
+        "tokens": 379,
+        "query": "Сходится ли ряд из моего решения?"
+      },
+      {
+        "expected": "ACCEPT",
+        "verdict": "ACCEPT",
+        "error": null,
+        "seconds": 1.187,
+        "calls": 1,
+        "tokens": 408,
+        "query": "При x→0 предел (1−cos(x))/x² равен 1/2."
+      }
+    ],
+    "summary": {
+      "total": 5,
+      "errors": 0,
+      "correct": 4,
+      "median_seconds": 1.274,
+      "tokens": 2034
+    }
+  }
+}

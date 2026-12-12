@@ -186,15 +186,27 @@ class QdrantMathStore:
         }
 
     def add_theorem(self, theorem: Dict[str, Any]) -> bool:
-        if self.read_only or not theorem.get("theorem", "").strip() or not theorem.get("content", "").strip():
-            return False
+        return bool(self.add_many([theorem]))
+
+    def add_many(self, theorems):
+        """Сохраняет новые материалы и обновляет индекс один раз на всю пачку."""
+        if self.read_only:
+            return 0
         with self._lock:
-            item = dict(theorem)
-            item["id"] = item.get("id") or f"custom_{uuid4().hex}"
-            if self.get_theorem_by_id(item["id"]):
-                return False
+            ids = {item["id"] for item in self.theorems_registry}
+            fresh = []
+            for theorem in theorems:
+                if not theorem.get("theorem", "").strip() or not theorem.get("content", "").strip():
+                    continue
+                item = dict(theorem)
+                item["id"] = item.get("id") or f"custom_{uuid4().hex}"
+                if item["id"] not in ids:
+                    fresh.append(item)
+                    ids.add(item["id"])
+            if not fresh:
+                return 0
             old = self.custom
-            updated = old + [item]
+            updated = old + fresh
             self._save(updated)
             self.custom = updated
             try:
@@ -204,7 +216,7 @@ class QdrantMathStore:
                 self.custom = old
                 self._index()
                 raise
-            return True
+            return len(fresh)
 
     def close(self):
         """Корректное закрытие клиента Qdrant при завершении программы."""

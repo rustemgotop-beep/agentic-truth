@@ -6,6 +6,7 @@ from core.config import config
 from agents.tester.metrics import percent
 from rag.qdrant_store import qdrant_store
 from rag.semantic import available
+from rag.pdf import extract_pdf
 from agents.tester import run_benchmark_suite, BENCHMARK_CASES
 
 st.set_page_config(
@@ -121,6 +122,41 @@ with st.sidebar:
     )
 
     st.divider()
+    with st.expander("Импорт учебного PDF"):
+        st.caption("Текстовые PDF до 20 МБ. Укажите физические страницы, до 50 за раз.")
+        with st.form("pdf_preview"):
+            pdf = st.file_uploader("Документ", type=["pdf"])
+            first = st.number_input("С первой страницы", min_value=1, value=1)
+            last = st.number_input("По страницу", min_value=1, value=10)
+            preview = st.form_submit_button("Извлечь текст")
+        if preview:
+            st.session_state.pop("pdf_preview_result", None)
+            if pdf is not None:
+                try:
+                    parsed = extract_pdf(pdf.getvalue(), pdf.name, first, last)
+                    st.session_state.pdf_preview_result = parsed
+                except ValueError as error:
+                    st.error(str(error))
+        parsed = st.session_state.get("pdf_preview_result")
+        if parsed:
+            if parsed["empty_pages"]:
+                st.warning(f"Нет текста, возможно нужен OCR. Страницы {parsed['empty_pages']}")
+            pieces = {item["id"]: item for item in parsed["items"]}
+            if pieces:
+                st.write("Проверьте формулы и порядок абзацев. Добавленные фрагменты могут "
+                         "позже попасть в запрос к GigaChat. Не добавляйте закрытые документы.")
+                chosen = st.multiselect("Фрагменты для добавления", list(pieces),
+                    format_func=lambda key: f"{pieces[key]['source']} · {pieces[key]['part']} · {pieces[key]['theorem'][:40]}")
+                for key in chosen:
+                    st.text(pieces[key]["content"])
+                if st.button("Добавить выбранные фрагменты", disabled=stats["read_only"] or not chosen):
+                    count = qdrant_store.add_many([pieces[key] for key in chosen])
+                    st.session_state.pdf_message = f"Добавлено фрагментов без повторов — {count}"
+                    st.session_state.pop("pdf_preview_result", None)
+                    st.rerun()
+    if "pdf_message" in st.session_state:
+        st.success(st.session_state.pop("pdf_message"))
+
     with st.expander("Добавить новую теорему в Qdrant"):
         new_cat = st.selectbox("Раздел:", qdrant_store.get_categories())
         new_title = st.text_input("Название теоремы:")
