@@ -34,6 +34,7 @@ def compute_evaluation_metrics(results):
         false_accept_rate=_rate(r.get("verdict") == "ACCEPT" for r in results if r.get("expected_verdict")=="REJECT"),
 
         retrieval_fallbacks=sum(bool(r.get("retrieval_fallback")) for r in results),
+        formal_match_rate=checked("formal"),
         total_cases=len(results),
         avg_latency_sec=round(sum(r.get("latency_sec", 0) for r in results) / max(len(results), 1), 3),
         verdict_accuracy=checked("verdict"), source_hit_rate=checked("source"), tool_match_rate=checked("tool"),

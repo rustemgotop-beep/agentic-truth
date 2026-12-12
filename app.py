@@ -178,6 +178,7 @@ with main_tab1:
             "Введите теорему или задачу математического анализа для доказательства:",
             value=selected_query.replace("Докажи: ", "")
         )
+        st.caption("Проверка в Lean без LLM для натуральных чисел · Lean: 2+3*4=14 или Lean: a+b=b+a")
     with col_q2:
         st.write("")
         st.write("")
@@ -185,6 +186,7 @@ with main_tab1:
 
     if run_btn:
         stages = {
+            "lean": "Проверка Lean", "formal_decision": "Формальный результат",
             "coordinator": "План и поиск", "decompose_conditions_node": "Условия и стратегия",
             "retrieve_lemmas": "Опорные леммы", "synthesize_proof_node": "Черновик",
             "offline": "Учебный пример", "verify_steps": "Проверка шагов",

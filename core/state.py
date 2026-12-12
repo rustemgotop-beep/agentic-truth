@@ -11,6 +11,7 @@ class SourceChunk(TypedDict):
 class State(TypedDict, total=False):
     # Базовые поля (совместимость с изначальным контрактом)
     query: str
+    lean: dict
     proof_unavailable: bool
     critique_unavailable: bool
     pro_evidence: str

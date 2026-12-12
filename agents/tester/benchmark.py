@@ -77,7 +77,11 @@ def run_benchmark_suite(graph, cases=None, max_cases=None, *, variant="F", retri
             checks["defect"] = verdict == "REJECT" and bool(re.search(case["pattern"], text, re.I))
         if case.get("category") == "missing":
             checks["clarified"] = bool(out.get("clarification"))
-        if verdict == "ACCEPT" and variant in ("E", "F"):
+        if out.get("lean"):
+            row["lean_status"] = out["lean"]["status"]
+            checks["formal"] = (verdict, row["lean_status"]) in {
+                ("ACCEPT", "proved"), ("REJECT", "disproved"), ("INCONCLUSIVE", "unsupported")}
+        elif verdict == "ACCEPT" and variant in ("E", "F"):
             checks["review"] = bool(ids) and ids == set(out.get("checked_steps", [])) and not out.get("issues")
         row.update(variant=variant, retrieval=retrieval,
                    retrieval_fallback=any("резервный TF-IDF" in c.get("origin", "") for c in chunks),

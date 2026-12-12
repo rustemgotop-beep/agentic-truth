@@ -5,6 +5,7 @@
 """
 from langgraph.graph import END, START, StateGraph
 from core.state import State
+from tools.lean_verifier import formal_node, formal_decision
 from agents import (
     orchestrator_node,
     prover_subgraph,
@@ -42,7 +43,11 @@ def build_main_graph(checkpointer=None):
     builder.add_node("verifier", judge_node)
 
     # 2. Основной линейный поток
-    builder.add_edge(START, "coordinator")
+    builder.add_node("lean", formal_node)
+    builder.add_node("formal_decision", formal_decision)
+    builder.add_conditional_edges(START, lambda s: "lean" if s["query"].strip().lower().startswith("lean:") else "coordinator")
+    builder.add_edge("lean", "formal_decision")
+    builder.add_edge("formal_decision", END)
     builder.add_node("clarify", clarify)
     builder.add_node("revision", revise)
     builder.add_edge("revision", "prover")
