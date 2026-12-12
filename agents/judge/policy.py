@@ -16,6 +16,8 @@ def objections(state, decision):
             reasons.append("Вывод Доказателя противоречит принятию исходного тезиса")
     else:
         if state.get("task_type") == "check_proof":
+            if state.get("proof", {}).get("assessment") == "ACCEPT":
+                reasons.append("Доказатель признал корректным отклонённое решение")
             if not state.get("original_defect", "").strip():
                 reasons.append("Не указан ошибочный переход исходного доказательства")
         elif not original or not all((state.get(k) or "").strip() for k in

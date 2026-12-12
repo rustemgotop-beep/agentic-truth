@@ -9,6 +9,7 @@ from agents.prover.offline import lesson, outline
 from agents.prover.evidence import build_evidence, structured_evidence
 from agents.prover.prompts import PLAN, DRAFT, SYMPY_CODE_PROMPT
 from agents.prover.direct import power_limit
+from agents.prover.submission import Submission, INSTRUCTION, submission_plan, to_proof
 from agents.prover.schemas import ProofPlan, Proof, DirectCalculation, Calculation, ProofStep
 from agents.prover.verification import verify, render
 from rag import qdrant_store, retrieve_multi_query_knowledge
@@ -20,6 +21,8 @@ class ProverState(State, total=False):
 
 def decompose_conditions_node(state):
     query = state["query"]
+    if state.get("task_type") == "check_proof":
+        return dict(plan=submission_plan(query).model_dump(), assumptions=[], revision=False)
     direct_request = (state.get("task_type") == "verify_identity"
                       and query.lower().startswith(("вычисли ", "найди производную ", "посчитай "))
                       and not any(mark in query.lower() for mark in (" и ", ";", "докажи", "обоснуй")))
@@ -75,7 +78,19 @@ def synthesize_proof_node(state):
         instruction += " Верни только заменяемые шаги repair_ids с прежними ID, новый вывод и остаток проблем."
     try:
         direct = power_limit(state["query"])
-        if direct and state.get("iteration", 1) == 1:
+        if state.get("task_type") == "check_proof":
+            model = get_gigachat_llm(0.1)
+            for attempt in range(2):
+                try:
+                    analysis = ask(model, Submission, INSTRUCTION, payload)
+                    proof = to_proof(state["query"], analysis)
+                    break
+                except ValueError:
+                    if attempt:
+                        raise
+                    payload["format_feedback"] = ("Проверь формат Submission. Каждый fragment скопируй "
+                                                  "дословно из query без изменения формул и пунктуации.")
+        elif direct and state.get("iteration", 1) == 1:
             point, power = direct
             value = str(point**power)
             calc = Calculation(expression=f"sp.limit(x**{power}, x, {point})", expected=value, domain="R")

@@ -104,7 +104,7 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
     query = state["query"].strip()
     iteration = state.get("iteration", 0) + 1
     q = query.lower()
-    reference = re.search(r"\b(вышеуказан\w*|выделенн\w*|указанн\w*|этот|эту|это|у неё|на картинке|из моего решения|второе|я выполнил)\b", q)
+    reference = re.search(r"\b(вышеуказан\w*|выделенн\w*|указанн\w*|этот (пример|ряд|предел)|эту задачу|у неё|на картинке|из моего решения|второе неравенство|я выполнил)\b", q)
     bare = re.fullmatch(r"(вычисли|посчитай|найди) (предел|интеграл|производную)[.!?]?", q)
     if not q or bare or (reference and not re.search(r"[=+^()0-9]", q) and len(q.split()) < 12):
         return dict(query=query, iteration=iteration, task_type="clarify", sub_queries=[],

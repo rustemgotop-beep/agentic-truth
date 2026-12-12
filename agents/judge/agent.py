@@ -105,7 +105,8 @@ def judge_node(state: State) -> dict:
         if targets.intersection(step["depends_on"]):
             targets.add(step["id"])
     route = data.get("route", "repair")
-    if route == "repair" and not targets:
+    # Разбор чужого доказательства заново проверяется от начала до первого дефекта.
+    if route == "repair" and (not targets or state.get("task_type") == "check_proof"):
         route = "replan"
     if verdict != "REVISE":
         route = "finish"
