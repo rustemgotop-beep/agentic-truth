@@ -31,6 +31,11 @@ def assumption_key(text):
     # Сохраняем знаки, порядок и границы интегрирования.
     text = re.sub(r"\$([^$]+)\$", r"\1", text.strip())
     text = re.sub(r"(?<=})\s+(?=\\[a-zA-Z])", "", text)
+    # Нормализуем только точную запись принадлежности числовому множеству.
+    membership = re.fullmatch(r"([a-zA-Z])\s*(?:∈|\\in)\s*(?:\\mathbb\{([ZQR])\}|([ℤℚℝ]))", text)
+    if membership:
+        variable, latex, unicode_set = membership.groups()
+        return variable + "∈" + (unicode_set or dict(Z="ℤ", Q="ℚ", R="ℝ")[latex])
     return text.replace(r"\int", "∫").replace("−", "-").replace("₀", "_0").replace("¹", "^1")
 
 
@@ -87,7 +92,7 @@ def verify(plan: ProofPlan, proof: Proof, chunks, symbolic=True):
         # Лемма требует проверки применимости Скептиком, не становится данным условием.
         allowed = given | lemmas if step.verification_type == "theorem_application" else given
         if set(map(assumption_key, step.assumptions_used)) - allowed:
-            issues.append(f"{step.id} — добавлено условие")
+            issues.append(f"{step.id} — добавлено условие вне списка given_assumptions")
         if set(step.source_ids) - ids:
             issues.append(f"{step.id} — неизвестный источник")
 
@@ -95,8 +100,10 @@ def verify(plan: ProofPlan, proof: Proof, chunks, symbolic=True):
             issues.append(f"{step.id} — отсутствует вычисление")
         seen.add(step.id)
         goals.add(step.goal)
-    if goals != set(range(1, len(plan.subgoals) + 1)):
-        issues.append("Покрытие подцелей не совпадает с планом")
+    expected = set(range(1, len(plan.subgoals) + 1))
+    if goals != expected:
+        issues.append(f"Покрытие подцелей не совпадает с планом. Пропущены {sorted(expected - goals)}, "
+                      f"лишние номера {sorted(goals - expected)}")
     if not symbolic:
         return [], issues
     with ThreadPoolExecutor(max_workers=3) as pool:

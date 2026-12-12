@@ -105,6 +105,10 @@ def judge_node(state: State) -> dict:
         if targets.intersection(step["depends_on"]):
             targets.add(step["id"])
     route = data.get("route", "repair")
+    # При пропуске цели может потребоваться новый шаг. Адресная замена запрещает новые ID.
+    if any(msg.startswith("Покрытие подцелей") for msg in blockers):
+        route = "replan"
+        targets.clear()
     # Целостные разборы перепроверяются полностью.
     if route == "repair" and (not targets or state.get("task_type") in {"check_proof", "find_counterexample"}):
         route = "replan"

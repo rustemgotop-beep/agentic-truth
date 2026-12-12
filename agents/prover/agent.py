@@ -70,6 +70,26 @@ def retrieve_lemmas(state):
         f"[{c.get('id')}] {c.get('content')}" for c in chunks)}
 
 
+def draft_theorem(instruction, payload):
+    """Ссылаемся на данные по индексу. Неизвестные условия остаются блокирующими."""
+    plan = ProofPlan.model_validate(payload["plan"])
+    refs = {f"given:{i}": value for i, value in enumerate(plan.given_assumptions, 1)}
+    goals = dict(enumerate(plan.subgoals, 1))
+    instruction += (
+        " В assumptions_used используй только ключи из premise_ids, например given:1. "
+        "Если условие не требуется, укажи []. Все дополнительные факты докажи в шагах, "
+        "ссылки на них укажи в depends_on. Недоказанные предпосылки запиши в unresolved_goals. "
+        "goal — ключ из goal_ids, а не порядковый номер шага. Несколько шагов могут иметь "
+        "один goal. В полном решении должен встретиться каждый ключ goal_ids."
+    )
+    model = get_gigachat_llm(0.15)
+    data = dict(payload, premise_ids=refs, goal_ids=goals)
+    proof = ask(model, Proof, instruction, data)
+    for step in proof.steps:
+        step.assumptions_used = [refs.get(item, item) for item in step.assumptions_used]
+    return proof
+
+
 def synthesize_proof_node(state):
     payload = {key: state.get(key) for key in ("query", "task_type", "plan", "retrieved_chunks",
                "pro_evidence", "judge_feedback", "con_evidence", "proof", "repair_ids", "issues")}
@@ -122,6 +142,8 @@ def synthesize_proof_node(state):
                              justification=result.justification, goal=1, verification_type="symbolic",
                              calculation=calc, depends_on=[], assumptions_used=[], source_ids=[])
             proof = Proof(steps=[step], conclusion=calc.expected, unresolved_goals=[], assessment=result.assessment)
+        elif state.get("task_type") == "prove_theorem" and state.get("plan"):
+            proof = draft_theorem(instruction, payload)
         else:
             proof = ask(get_gigachat_llm(0.15), Proof, instruction, payload)
         if state.get("revision"):

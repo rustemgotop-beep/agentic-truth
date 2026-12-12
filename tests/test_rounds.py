@@ -108,3 +108,30 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "ACCEPT")
         judge.assert_called_once()
         skeptic.assert_called_once()
+
+class PlanAlignmentTests(unittest.TestCase):
+    def test_premise_references_and_repeated_goal(self):
+        plan = dict(json.loads(PLAN), given_assumptions=[r"$n \in \mathbb{Z}$"])
+        proof = json.loads(draft())
+        step = proof["steps"][0]
+        step.update(assumptions_used=["given:1"], source_ids=[])
+        proof["steps"].append(dict(step, id="s2", depends_on=["s1"], assumptions_used=["n ∈ ℤ"]))
+        state = dict(query="Докажи делимость", task_type="prove_theorem", plan=plan)
+        with patch("agents.prover.agent.get_gigachat_llm", return_value=reply(**proof)):
+            state.update(synthesize_proof_node(state))
+        self.assertEqual(state["proof"]["steps"][0]["assumptions_used"], plan["given_assumptions"])
+        self.assertEqual(verify_steps(state)["issues"], [])
+        for unknown in ("given:2", "n ∈ ℝ", "n > 0"):
+            state["proof"]["steps"][0]["assumptions_used"] = [unknown]
+            self.assertTrue(verify_steps(state)["issues"])
+
+    @patch("agents.judge.agent.get_gigachat_llm", return_value=ACCEPT)
+    def test_incomplete_plan_requires_full_draft_even_if_skeptic_accepts(self, _):
+        plan = dict(json.loads(PLAN), subgoals=["Чётность", "Делимость на три"])
+        proof = json.loads(draft())
+        proof["steps"][0].update(source_ids=[], assumptions_used=["n>0"])
+        state = dict(query="Тезис", task_type="prove_theorem", plan=plan, proof=proof,
+                     pro_evidence="Решение", con_evidence="Верно", checked_steps=["s1"], review_verdict="ACCEPT")
+        result = judge_node({**state, **verify_steps(state)})
+        self.assertEqual((result["verdict"], result["route"], result["repair_ids"]), ("REVISE", "replan", []))
+        self.assertIn("Пропущены [2]", result["judge_feedback"])
