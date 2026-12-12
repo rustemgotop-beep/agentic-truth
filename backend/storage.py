@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from math import ceil
 from pathlib import Path
 from threading import RLock
+from time import monotonic
 from uuid import uuid4
 
 
@@ -34,9 +35,9 @@ class Store:
         self.lock = RLock()
         self.pg = path.startswith(("postgresql://", "postgres://"))
         if self.pg:
-            import psycopg
-            from psycopg.rows import dict_row
-            self.db = psycopg.connect(path, row_factory=dict_row, autocommit=True, connect_timeout=8)
+            self._dsn = path
+            self.db = self._connect()
+            self._last_use = monotonic()
         else:
             if path != ":memory:":
                 Path(path).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -44,6 +45,8 @@ class Store:
             self.db.row_factory = sqlite3.Row
             self.db.execute("PRAGMA foreign_keys=ON")
         with self.transaction() as sql:
+            sql("""CREATE TABLE IF NOT EXISTS at_materials (
+                id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL)""")
             sql("""CREATE TABLE IF NOT EXISTS at_chats (
                 id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
             sql("""CREATE TABLE IF NOT EXISTS at_runs (
@@ -54,12 +57,44 @@ class Store:
             for row in sql("SELECT * FROM at_runs WHERE status IN ('queued','running')").fetchall():
                 self._transition(sql, unpack(row), "failed", error="Сервер был остановлен.")
 
+    def _connect(self):
+        import psycopg
+        from psycopg.rows import dict_row
+        return psycopg.connect(self._dsn, row_factory=dict_row, autocommit=True,
+                               prepare_threshold=None, connect_timeout=12)
+
+    def _ready(self):
+        # Check idle connections before starting a transaction. Never replay a write.
+        if self.pg:
+            import psycopg
+            if not self.db.closed and monotonic() - self._last_use > 30:
+                try:
+                    self.db.execute("SELECT 1")
+                except psycopg.OperationalError:
+                    self.db.close()
+            if self.db.closed:
+                self.db = self._connect()
+            self._last_use = monotonic()
+            return self.db.transaction()
+        return self.db
+
     @contextmanager
     def transaction(self):
-        with self.lock, (self.db.transaction() if self.pg else self.db):
+        with self.lock, self._ready():
             def sql(query, args=()):
                 return self.db.execute(query.replace("?", "%s") if self.pg else query, args)
             yield sql
+
+    def materials(self):
+        with self.transaction() as sql:
+            rows = sql("SELECT payload FROM at_materials ORDER BY created_at, id")
+            return [json.loads(row["payload"]) for row in rows]
+
+    def add_materials(self, items):
+        with self.transaction() as sql:
+            for item in items:
+                sql("INSERT INTO at_materials(id,payload,created_at) VALUES(?,?,?)",
+                    (item["id"], json.dumps(item, ensure_ascii=False), now()))
 
     def close(self):
         self.db.close()

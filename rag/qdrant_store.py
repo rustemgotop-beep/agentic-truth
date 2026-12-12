@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import RLock
 from uuid import uuid4
 import atexit
+from contextlib import contextmanager
 from typing import List, Dict, Any, Optional
 from sklearn.feature_extraction.text import TfidfVectorizer
 from qdrant_client import QdrantClient
@@ -23,6 +24,7 @@ class QdrantMathStore:
         self.collection_name = COLLECTION_NAME
         self._lock = RLock()
         self.read_only = False
+        self._repository = None
         self.custom_path = (None if self.persistent_path == ":memory:" else
                             Path(persistent_path) / "user_theorems.json")
         self.client = self._init_client()
@@ -53,6 +55,27 @@ class QdrantMathStore:
             records.extend(dict(p.payload) for p in points)
             if offset is None:
                 return records
+
+    @contextmanager
+    def use_repository(self, repository):
+        """Postgres owns imported documents. Never copy a local workspace into it."""
+        with self._lock:
+            if self._repository is not None or self.read_only:
+                raise RuntimeError("Индекс материалов уже занят")
+            local = self.custom
+            self.custom = repository.materials()
+            self._repository = repository
+        try:
+            with self._lock:
+                if local != self.custom:
+                    self._index()
+            yield
+        finally:
+            with self._lock:
+                self._repository = None
+                if local != self.custom:
+                    self.custom = local
+                    self._index()
 
     def _save(self, items):
         if self.custom_path:
@@ -207,12 +230,14 @@ class QdrantMathStore:
                 return 0
             old = self.custom
             updated = old + fresh
-            self._save(updated)
             self.custom = updated
             try:
                 self._index()
+                if self._repository is not None:
+                    self._repository.add_materials(fresh)
+                else:
+                    self._save(updated)
             except Exception:
-                self._save(old)
                 self.custom = old
                 self._index()
                 raise

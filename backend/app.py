@@ -1,7 +1,7 @@
 import asyncio
 import json
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from hmac import compare_digest
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -182,12 +182,15 @@ def create_app(database=None, workflow=None, token=None):
     @asynccontextmanager
     async def lifespan(app):
         store = Store(database or os.getenv("AT_DATABASE_URL") or str(ROOT/".agentic-truth/history.sqlite3"))
-        app.state.store = store
-        app.state.runner = Runner(store, workflow or graph)
         try:
-            yield
+            with qdrant_store.use_repository(store) if store.pg else nullcontext():
+                app.state.store = store
+                app.state.runner = Runner(store, workflow or graph)
+                try:
+                    yield
+                finally:
+                    await run_in_threadpool(app.state.runner.close)
         finally:
-            await run_in_threadpool(app.state.runner.close)
             store.close()
 
     app = FastAPI(title="Agentic Truth", version="1.0.0", lifespan=lifespan)
