@@ -7,7 +7,7 @@ Orchestrator / Coordinator Agent (Рустем Галеев: Task Planning & Mul
 4. Управление итеративным циклом рефлексии (Self-Reflection Handling).
 """
 from core.topics import topic
-from agents.prover.direct import power_limit
+from agents.prover.direct import power_limit, sine_limit
 import json
 import re
 from typing import Dict, Any, List
@@ -123,7 +123,7 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
         plan["task_type"] = "find_counterexample"
     if q.startswith("проверь доказательство") and plan["task_type"] != "clarify":
         plan["task_type"] = "check_proof"
-    if q.startswith(("вычисли ", "найди производную ", "посчитай ")) and plan["task_type"] != "clarify":
+    if sine_limit(query) or (q.startswith(("вычисли ", "найди производную ", "посчитай ")) and plan["task_type"] != "clarify"):
         plan["task_type"] = "verify_identity"
     queries = list(dict.fromkeys([query] + plan["sub_queries"]))[:6]
     context, chunks = "", []

@@ -30,6 +30,7 @@ class Substitute(ast.NodeTransformer):
 def assumption_key(text):
     # Сохраняем знаки, порядок и границы интегрирования.
     text = re.sub(r"\$([^$]+)\$", r"\1", text.strip())
+    text = re.sub(r"(?<=})\s+(?=\\[a-zA-Z])", "", text)
     return text.replace(r"\int", "∫").replace("−", "-").replace("₀", "_0").replace("¹", "^1")
 
 
@@ -76,12 +77,16 @@ def check_step(step):
 
 def verify(plan: ProofPlan, proof: Proof, chunks, symbolic=True):
     ids = {c["id"] for c in chunks if c.get("id")}
+    given = set(map(assumption_key, plan.given_assumptions))
+    lemmas = set(map(assumption_key, plan.required_lemmas)) - {assumption_key(plan.claim)}
     seen, goals = set(), set()
     issues = list(plan.missing_assumptions) + list(proof.unresolved_goals)
     for step in proof.steps:
         if step.id in seen or set(step.depends_on) - seen:
             issues.append(f"{step.id} — повтор или неверная зависимость")
-        if set(map(assumption_key, step.assumptions_used)) - set(map(assumption_key, plan.given_assumptions)):
+        # Лемма требует проверки применимости Скептиком, не становится данным условием.
+        allowed = given | lemmas if step.verification_type == "theorem_application" else given
+        if set(map(assumption_key, step.assumptions_used)) - allowed:
             issues.append(f"{step.id} — добавлено условие")
         if set(step.source_ids) - ids:
             issues.append(f"{step.id} — неизвестный источник")
