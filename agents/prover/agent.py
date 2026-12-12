@@ -9,6 +9,7 @@ from agents.prover.offline import lesson, outline
 from agents.prover.evidence import build_evidence, structured_evidence
 from agents.prover.prompts import PLAN, DRAFT, SYMPY_CODE_PROMPT
 from agents.prover.direct import power_limit
+from agents.prover.claim import CLAIM, ClaimAnalysis, claim_plan, claim_proof
 from agents.prover.submission import Submission, INSTRUCTION, submission_plan, to_proof
 from agents.prover.schemas import ProofPlan, Proof, DirectCalculation, Calculation, ProofStep
 from agents.prover.verification import verify, render
@@ -23,6 +24,8 @@ def decompose_conditions_node(state):
     query = state["query"]
     if state.get("task_type") == "check_proof":
         return dict(plan=submission_plan(query).model_dump(), assumptions=[], revision=False)
+    if state.get("task_type") == "find_counterexample":
+        return dict(plan=claim_plan(query).model_dump(), assumptions=[], revision=False)
     direct_request = (state.get("task_type") == "verify_identity"
                       and query.lower().startswith(("вычисли ", "найди производную ", "посчитай "))
                       and not any(mark in query.lower() for mark in (" и ", ";", "докажи", "обоснуй")))
@@ -90,6 +93,8 @@ def synthesize_proof_node(state):
                         raise
                     payload["format_feedback"] = ("Проверь формат Submission. Каждый fragment скопируй "
                                                   "дословно из query без изменения формул и пунктуации.")
+        elif state.get("task_type") == "find_counterexample":
+            proof = claim_proof(ask(get_gigachat_llm(0.1), ClaimAnalysis, CLAIM, payload))
         elif direct and state.get("iteration", 1) == 1:
             point, power = direct
             value = str(point**power)

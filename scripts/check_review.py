@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 # В исходной категории invalid все ответы отрицательны. Добавим правильные решения.
@@ -20,7 +21,22 @@ def cases(suite):
     for i, text in enumerate(VALID, 1):
         rows.insert(2*i-1, dict(id=f"valid-{i:02}", category="valid", expected_verdict="ACCEPT",
                                split="control", query="Проверь доказательство. " + text))
-    return rows
+    claims = [r for r in suite if r["category"] == "false"]
+    controls = [dict(id=f"claim-{i:02}", category="valid_claim", expected_verdict="ACCEPT",
+                     split="control", query="Проверь утверждение. " + text)
+                for i,text in enumerate([
+                    "У гладкой биекции R на R с всюду положительной производной обратная функция дифференцируема.",
+                    "Любая дифференцируемая на R функция непрерывна на R.",
+                    "Всякая ограниченная монотонная вещественная последовательность сходится.",
+                ], 1)]
+    # Сначала контроль ложного принятия, затем чередуем две ветви.
+    order = [claims.pop(), controls[0], rows.pop(0), rows.pop(0), *controls[1:]]
+    while rows or claims:
+        if rows:
+            order.append(rows.pop(0))
+        if claims:
+            order.append(claims.pop(0))
+    return order
 
 
 def main():
@@ -33,18 +49,33 @@ def main():
     from core.config import config
     if not config.gigachat_credentials:
         raise SystemExit("Отсутствует доступ к модели")
-    path = Path("reports/review-contrast.json")
-    if path.exists():
-        raise SystemExit("Результаты уже есть")
+    path = Path("reports/review-final.json")
     tester = TesterAgent()
-    rows = []
-    for case in cases(FULL_CASES):
+    saved = json.loads(path.read_text()) if path.exists() else {}
+    rows = saved.get("results", [])
+    attempts = saved.get("rate_limited", [])
+    ordered = cases(FULL_CASES)
+    if saved and (saved["model"] != config.gigachat_model or
+                  [r["query"] for r in rows] != [c["query"] for c in ordered[:len(rows)]]):
+        raise SystemExit("Изменились условия замера")
+    for case in ordered[len(rows):]:
+        time.sleep(2)
         row = tester.run_benchmark(cases=[case])["results"][0]
+        if "RateLimitError" in (row["model_error"], row["review_error"]):
+            attempts.append(row)
+            path.write_text(json.dumps(dict(model=config.gigachat_model, results=rows,
+                                            rate_limited=attempts), ensure_ascii=False, indent=2))
+            if len(attempts) >= 2:
+                raise SystemExit("Повторное ограничение провайдера")
+            time.sleep(65)
+            row = tester.run_benchmark(cases=[case])["results"][0]
+            if "RateLimitError" in (row["model_error"], row["review_error"]):
+                raise SystemExit("Повторное ограничение провайдера")
         rows.append(row)
         print(row["id"], row["verdict"], row["decision_code"], row["tokens"], flush=True)
         path.write_text(json.dumps(dict(model=config.gigachat_model, results=rows,
-                                        metrics=tester.evaluate_metrics(rows)), ensure_ascii=False, indent=2))
-        if not row["tokens"] and row["model_error"]:
+                                        rate_limited=attempts, metrics=tester.evaluate_metrics(rows)), ensure_ascii=False, indent=2))
+        if len(rows) >= 3 and all(not r["tokens"] and r["model_error"] for r in rows[-3:]):
             break
 
 

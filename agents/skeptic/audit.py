@@ -5,7 +5,7 @@ def coverage_error(ids, checked, findings):
     if len(set(ids)) != len(ids):
         return "Повторяются номера шагов доказательства."
     if set(checked) != set(ids) or len(checked) != len(ids):
-        return "Перепроверь все шаги. В checked_steps укажи ровно по одному разу " + ", ".join(ids)
+        return "Перепроверь все шаги. Укажи ID шагов ровно по одному разу " + ", ".join(ids)
     if any(f["step_id"] not in {*ids, "global"} for f in findings):
         return "Замечание ссылается на отсутствующий шаг."
     return ""

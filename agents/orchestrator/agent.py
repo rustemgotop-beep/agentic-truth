@@ -119,6 +119,8 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
         plan = _generate_fallback_plan(query, iteration)
         if query.lower().startswith(("объясни", "что такое")):
             plan["task_type"] = "concept_explanation"
+    if q.startswith(("проверь утверждение", "верно ли утверждение")) and plan["task_type"] != "clarify":
+        plan["task_type"] = "find_counterexample"
     if q.startswith("проверь доказательство") and plan["task_type"] != "clarify":
         plan["task_type"] = "check_proof"
     if q.startswith(("вычисли ", "найди производную ", "посчитай ")) and plan["task_type"] != "clarify":

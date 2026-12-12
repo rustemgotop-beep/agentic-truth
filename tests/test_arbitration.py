@@ -66,7 +66,8 @@ class ArbitrationTests(unittest.TestCase):
 
     def test_error_belongs_to_submission(self):
         self.state.update(task_type="check_proof", query="Из x²=4 следует только x=2")
-        reply = dict(assessment="REJECT", checked_steps=["s1"], findings=[], summary="Потерян корень",
+        reply = dict(submission_verdict="REJECT", independent_reasoning="Потерян корень",
+                     analysis_checks=[dict(step_id="s1", agrees_with_analysis=True, reason="Разбор верен")],
                      original_defect="Отброшен отрицательный корень")
         result, _ = self.review_with(reply)
         decision = self.judge(result, rejection_basis="Подстановка −2 тоже даёт 4")

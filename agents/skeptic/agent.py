@@ -12,6 +12,7 @@ from typing import Dict, Any, List, Optional
 from core.state import State
 from core.llm import get_gigachat_llm
 from agents.skeptic.prompts import REVIEW
+from agents.skeptic.submission import SubmissionReview, PROMPT, as_review
 from agents.skeptic.audit import review_error, independent_payload
 from core.contracts import ask, Review
 from agents.skeptic.catalog import get_catalog_counterexample
@@ -57,10 +58,13 @@ def skeptic_node(state: State) -> Dict[str, Any]:
         for attempt in range(2):
             reset["review_retried"] = bool(attempt)
             try:
-                review = ask(model, Review, REVIEW, payload)
+                if state.get("task_type") == "check_proof":
+                    review = as_review(ask(model, SubmissionReview, PROMPT, payload))
+                else:
+                    review = ask(model, Review, REVIEW, payload)
                 error = review_error(review, ids, state.get("task_type"))
             except ValueError:
-                error = "Соблюдай структуру Review и верни все обязательные поля."
+                error = "Верни все обязательные поля формата и согласуй вердикт с найденной ошибкой."
             if not error:
                 break
             payload["format_feedback"] = error
