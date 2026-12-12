@@ -73,7 +73,7 @@ def run_benchmark_suite(graph, cases=None, max_cases=None, *, variant="F", retri
                 checks["answer"] = any(SafeSymPyRunner.execute_expression(
                     r["code"], expected=case["answer"])[0] for r in matches)
         if "pattern" in case:
-            text = " ".join(out.get(k, "") for k in ("pro_evidence", "con_evidence", "judge_feedback"))
+            text = " ".join(out.get(k, "") for k in ("original_defect", "rejection_basis")) if variant == "F" else out.get("judge_feedback", "")
             checks["defect"] = verdict == "REJECT" and bool(re.search(case["pattern"], text, re.I))
         if case.get("category") == "missing":
             checks["clarified"] = bool(out.get("clarification"))
@@ -84,6 +84,12 @@ def run_benchmark_suite(graph, cases=None, max_cases=None, *, variant="F", retri
         elif verdict == "ACCEPT" and variant in ("E", "F"):
             checks["review"] = bool(ids) and ids == set(out.get("checked_steps", [])) and not out.get("issues")
         row.update(variant=variant, retrieval=retrieval,
+                   task_type=out.get("task_type"), review_verdict=out.get("review_verdict"),
+                   assessment=out.get("proof", {}).get("assessment"),
+                   review_retried=out.get("review_retried", False),
+                   review_error=out.get("review_error", ""), scope=out.get("counterexample_scope"),
+                   original_defect=out.get("original_defect", ""), rejection_basis=out.get("rejection_basis", ""),
+                   first_verdict=next((h["verdict"] for h in out.get("history", [])), verdict),
                    retrieval_fallback=any("резервный TF-IDF" in c.get("origin", "") for c in chunks),
                    split=case.get("split"), model_calls=usage.calls,
                    tokens=usage.tokens if usage.measured == usage.calls and usage.calls else None,

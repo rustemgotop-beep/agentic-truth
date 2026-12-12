@@ -125,6 +125,12 @@ class Result(BaseModel):
     iteration: int = 1
     proof_unavailable: bool = False
     critique_unavailable: bool = False
+    review_verdict: str = ""
+    review_retried: bool = False
+    original_defect: str = ""
+    premise_check: str = ""
+    conclusion_failure: str = ""
+    rejection_basis: str = ""
     proof: Proof | None = None
     plan: ProofPlan | None = None
     proof_graph: Evidence | None = None

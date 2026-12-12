@@ -47,6 +47,12 @@ class State(TypedDict, total=False):
     checks: list[dict]
     issues: list[str]
     review_verdict: str
+    premise_check: str
+    conclusion_failure: str
+    original_defect: str
+    review_error: str
+    review_retried: bool
+    rejection_basis: str
     findings: list[dict]
     checked_steps: list[str]
     counterexample_scope: str

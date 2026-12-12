@@ -104,7 +104,7 @@ class Pipeline(unittest.TestCase):
             (ResearchPlan, dict(task_type="verify_identity", sub_queries=[], hypotheses=[])),
             (ProofPlan, json.loads(PLAN)),
             (Proof, json.loads(draft(dict(expression="sp.diff(x**2,x)", expected="2*x", domain="R")))),
-            (Review, dict(checked_steps=["s1"], findings=[], summary="Вычисление корректно")),
+            (Review, dict(assessment="ACCEPT", checked_steps=["s1"], findings=[], summary="Вычисление корректно")),
             (Decision, dict(verdict="ACCEPT", confidence_score=.96, review_summary="Проверено")),
         ])
 
@@ -126,7 +126,7 @@ class Pipeline(unittest.TestCase):
 
     def test_direct_calculation(self):
         from agents.prover.agent import prover_subgraph
-        responses = iter([PLAN, json.dumps(dict(expression="sp.diff(x**3+5*x,x)", expected="3*x**2+5",
+        responses = iter([json.dumps(dict(expression="sp.diff(x**3+5*x,x)", expected="3*x**2+5",
                                                  domain="R", justification="Правило суммы"))])
         with patch("agents.prover.agent.get_gigachat_llm", return_value=RunnableLambda(lambda _: next(responses))):
             out = prover_subgraph.invoke(dict(query="Вычисли производную x³+5x", task_type="verify_identity"))

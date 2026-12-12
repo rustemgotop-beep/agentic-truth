@@ -20,9 +20,12 @@ class ProverState(State, total=False):
 
 def decompose_conditions_node(state):
     query = state["query"]
-    if power_limit(query) and state.get("iteration", 1) == 1:
+    direct_request = (state.get("task_type") == "verify_identity"
+                      and query.lower().startswith(("вычисли ", "найди производную ", "посчитай "))
+                      and not any(mark in query.lower() for mark in (" и ", ";", "докажи", "обоснуй")))
+    if (power_limit(query) or direct_request) and state.get("iteration", 1) == 1:
         plan = ProofPlan(claim=query, given_assumptions=[], missing_assumptions=[],
-                         strategy="Непрерывность многочлена", required_lemmas=[], subgoals=[query])
+                         strategy="Непрерывность многочлена" if power_limit(query) else "Прямое вычисление", required_lemmas=[], subgoals=[query])
         return dict(plan=plan.model_dump(), assumptions=[], revision=False)
     if state.get("route") == "repair" and state.get("proof") and state.get("repair_ids"):
         return {"revision": True}

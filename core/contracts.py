@@ -34,6 +34,9 @@ class Review(Contract):
     counterexample: str = ""
     scope: Literal["original", "weakened", "none"] = "none"
     checked_steps: list[str]
+    premise_check: str = ""
+    conclusion_failure: str = ""
+    original_defect: str = ""
 
 
 class Decision(Contract):
@@ -42,6 +45,7 @@ class Decision(Contract):
     confidence_score: float = Field(ge=0, le=1)
     review_summary: str = Field(min_length=1)
     recommendations: str = ""
+    rejection_basis: str = ""
     route: Literal["repair", "retrieve", "replan"] = "repair"
 
 

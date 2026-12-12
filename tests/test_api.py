@@ -73,7 +73,7 @@ class ApiTests(unittest.TestCase):
         responses = {
             "orchestrator": lambda _: '{"task_type":"verify_identity","sub_queries":[],"hypotheses":[]}',
             "prover": lambda _: next(replies),
-            "skeptic": lambda _: '{"checked_steps":["s1"],"findings":[],"summary":"OK"}',
+            "skeptic": lambda _: '{"assessment":"ACCEPT","checked_steps":["s1"],"findings":[],"summary":"OK"}',
             "judge": lambda _: '{"verdict":"ACCEPT","confidence_score":0.95,"review_summary":"OK"}',
         }
         with ExitStack() as stack:

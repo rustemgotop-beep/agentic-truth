@@ -4,6 +4,8 @@ import math
 import re
 
 from agents.judge.prompts import JUDGE
+from agents.judge.policy import objections
+from agents.skeptic.audit import coverage_error
 from core.contracts import ask, Decision
 from core.config import config
 from core.llm import get_gigachat_llm
@@ -37,12 +39,13 @@ def judge_node(state: State) -> dict:
     ids = {s["id"] for s in steps}
     payload = {k: state.get(k) for k in ("query", "task_type", "plan", "proof", "checks",
                                         "issues", "warnings", "review_verdict", "findings", "con_evidence", "retrieved_chunks",
-                                        "counterexample_scope", "iteration")}
-    checked = set(state.get("checked_steps", []))
+                                        "counterexample_scope", "counterexample", "premise_check", "conclusion_failure",
+                                        "original_defect", "iteration")}
+    missing = coverage_error([s["id"] for s in steps], state.get("checked_steps", []),
+                             state.get("findings", []))
     critical = [f for f in state.get("findings", []) if f["severity"] == "critical"]
     blockers = list(state.get("issues", []))
     blockers.extend(f["step_id"] + " — " + f["reason"] for f in critical)
-    missing = ids != checked
     technical = any(r.get("failure_kind") == "technical" for r in state.get("checks", []))
     prior = state.get("history", [])
     limit = 1 if state.get("variant") == "E" else 2
@@ -71,13 +74,7 @@ def judge_node(state: State) -> dict:
     summary = (data.get("review_summary", "") + " " + data.get("recommendations", "")).strip()
     if state.get("sympy_status") == "failed" and not technical:
         blockers.append("Ошибка вычисления")
-    if verdict == "ACCEPT" and state.get("counterexample_scope") == "original" and state.get("counterexample"):
-        blockers.append("Не разрешено противоречие с контрпримером")
-    if verdict == "REJECT" and state.get("task_type") != "check_proof":
-        if state.get("counterexample_scope") != "original" or not state.get("counterexample", "").strip():
-            blockers.append("Нет проверенного контрпримера к исходному утверждению")
-    if (verdict, state.get("review_verdict")) in {("ACCEPT", "REJECT"), ("REJECT", "ACCEPT")}:
-        blockers.append("Скептик и Судья расходятся в оценке исходного утверждения")
+    blockers.extend(objections(state, data))
 
     if code:
         summary = reason
@@ -119,6 +116,7 @@ def judge_node(state: State) -> dict:
         checks=state.get("checks", []),
         findings=state.get("findings", []), repair_ids=sorted(targets))]
     return dict(verdict=verdict, confidence_score=score, judge_feedback=summary, **decision,
+                rejection_basis=data.get("rejection_basis", "") if verdict == "REJECT" else "",
                 history=history, repair_ids=sorted(targets), route=route,
                 final_answer=f"## {verdict}\n\n{summary}\n\n{proof}\n\n{audit}\n\n{critique}")
 

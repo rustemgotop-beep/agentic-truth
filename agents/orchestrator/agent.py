@@ -103,6 +103,12 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
     """
     query = state["query"].strip()
     iteration = state.get("iteration", 0) + 1
+    q = query.lower()
+    reference = re.search(r"\b(вышеуказан\w*|выделенн\w*|указанн\w*|этот|эту|это|у неё|на картинке|из моего решения|второе|я выполнил)\b", q)
+    bare = re.fullmatch(r"(вычисли|посчитай|найди) (предел|интеграл|производную)[.!?]?", q)
+    if not q or bare or (reference and not re.search(r"[=+^()0-9]", q) and len(q.split()) < 12):
+        return dict(query=query, iteration=iteration, task_type="clarify", sub_queries=[],
+                retrieved_chunks=[], hypotheses=[], context_text="", clarification="Пришлите полную формулировку и исходное выражение.")
     if power_limit(query) and iteration == 1:
         return dict(query=query, iteration=1, task_type="verify_identity", sub_queries=[],
                     hypotheses=[], retrieved_chunks=[], context_text="", clarification="")
@@ -111,15 +117,12 @@ def orchestrator_node(state: State) -> Dict[str, Any]:
             "query": query, "feedback": state.get("judge_feedback", "")}).model_dump()
     except Exception:
         plan = _generate_fallback_plan(query, iteration)
-        q = query.lower()
-        reference = re.search(r"\b(вышеуказан\w*|выделенн\w*|указанн\w*|этот|эту|это|у неё|на картинке|из моего решения|второе|я выполнил)\b", q)
-        bare = re.fullmatch(r"(вычисли|посчитай|найди) (предел|интеграл|производную)[.!?]?", q)
-        if not q or bare or (reference and not re.search(r"[=+^()0-9]", q) and len(q.split()) < 12):
-            plan.update(task_type="clarify", clarification="Пришлите полную формулировку и исходное выражение.")
-        elif q.startswith("проверь доказательство"):
-            plan["task_type"] = "check_proof"
-        elif q.startswith(("объясни", "что такое")):
+        if query.lower().startswith(("объясни", "что такое")):
             plan["task_type"] = "concept_explanation"
+    if q.startswith("проверь доказательство") and plan["task_type"] != "clarify":
+        plan["task_type"] = "check_proof"
+    if q.startswith(("вычисли ", "найди производную ", "посчитай ")) and plan["task_type"] != "clarify":
+        plan["task_type"] = "verify_identity"
     queries = list(dict.fromkeys([query] + plan["sub_queries"]))[:6]
     context, chunks = "", []
     if plan["task_type"] != "clarify" and state.get("variant") != "A":

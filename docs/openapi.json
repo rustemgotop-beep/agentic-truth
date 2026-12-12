@@ -924,6 +924,11 @@
             "title": "Con Evidence",
             "type": "string"
           },
+          "conclusion_failure": {
+            "default": "",
+            "title": "Conclusion Failure",
+            "type": "string"
+          },
           "confidence_score": {
             "anyOf": [
               {
@@ -1022,6 +1027,11 @@
             "title": "Logical Gaps",
             "type": "array"
           },
+          "original_defect": {
+            "default": "",
+            "title": "Original Defect",
+            "type": "string"
+          },
           "plan": {
             "anyOf": [
               {
@@ -1031,6 +1041,11 @@
                 "type": "null"
               }
             ]
+          },
+          "premise_check": {
+            "default": "",
+            "title": "Premise Check",
+            "type": "string"
           },
           "pro_evidence": {
             "default": "",
@@ -1062,6 +1077,11 @@
             "title": "Proof Unavailable",
             "type": "boolean"
           },
+          "rejection_basis": {
+            "default": "",
+            "title": "Rejection Basis",
+            "type": "string"
+          },
           "retrieved_chunks": {
             "default": [],
             "items": {
@@ -1069,6 +1089,16 @@
             },
             "title": "Retrieved Chunks",
             "type": "array"
+          },
+          "review_retried": {
+            "default": false,
+            "title": "Review Retried",
+            "type": "boolean"
+          },
+          "review_verdict": {
+            "default": "",
+            "title": "Review Verdict",
+            "type": "string"
           },
           "round_limit": {
             "anyOf": [

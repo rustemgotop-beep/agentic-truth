@@ -20,14 +20,14 @@ class TesterAgent:
     def __init__(self, graph=None):
         self.graph = graph
 
-    def run_benchmark(self, max_cases: Optional[int] = None) -> Dict[str, Any]:
+    def run_benchmark(self, max_cases: Optional[int] = None, *, cases=None, retrieval="hybrid") -> Dict[str, Any]:
         """Запуск сквозного бенчмарка для графа LangGraph."""
         if not self.graph:
             from main import graph
             target_graph = graph
         else:
             target_graph = self.graph
-        return run_benchmark_suite(target_graph, max_cases=max_cases)
+        return run_benchmark_suite(target_graph, cases=cases, max_cases=max_cases, retrieval=retrieval)
 
     @staticmethod
     def evaluate_metrics(results: List[Dict[str, Any]]) -> Dict[str, Any]:

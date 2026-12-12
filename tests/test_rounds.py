@@ -25,7 +25,7 @@ class RoundTests(unittest.TestCase):
     def setUp(self):
         ids = [f"s{i}" for i in range(1, 6)]
         self.state = dict(query="Тезис", task_type="prove_theorem", iteration=1,
-                          pro_evidence="Текст", con_evidence="Отзыв", checked_steps=ids,
+                          pro_evidence="Текст", con_evidence="Отзыв", checked_steps=ids, review_verdict="ACCEPT",
                           proof=dict(steps=[dict(id=k, depends_on=ids[:i]) for i,k in enumerate(ids)]),
                           issues=["s2 — пробел", "s4 — пробел"])
 
