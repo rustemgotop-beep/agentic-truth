@@ -79,7 +79,7 @@ def _rank(query, mode):
 
 
 def retrieve_multi_query_knowledge(queries: List[str], max_total_chunks: int = 4, mode: str = "hybrid",
-                                   *, strict=False) -> Tuple[str, List[SourceChunk]]:
+                                   *, strict=False, local_only=False) -> Tuple[str, List[SourceChunk]]:
     """Учитываем все подзапросы и отдаём приоритет исходной формулировке."""
     if mode not in MODES:
         raise ValueError(f"Неизвестный режим поиска {mode}")
@@ -100,7 +100,7 @@ def retrieve_multi_query_knowledge(queries: List[str], max_total_chunks: int = 4
             weight = 2 if index == 0 else 1
             scores[key] = scores.get(key, 0) + weight * item.get("weight", item["score"] / rank)
             records.setdefault(key, item)
-    if not records and queries and not strict:
+    if not records and queries and not strict and not local_only:
         return retrieve_math_knowledge(queries[0], top_k=max_total_chunks)
     keys = sorted(scores, key=scores.get, reverse=True)[:max_total_chunks]
     chunks = [_chunk(records[key]) for key in keys]

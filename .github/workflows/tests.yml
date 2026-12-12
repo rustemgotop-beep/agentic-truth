@@ -33,7 +33,7 @@ jobs:
 
       - name: Validate Python Syntax & Bytecode Compilation
         run: |
-          python -m compileall -q agents core rag tools tests main.py app.py
+          python -m compileall -q agents backend core rag tools tests main.py app.py
 
   unit-and-integration-tests:
     name:  Unit & Integration Tests (Python ${{ matrix.python-version }})

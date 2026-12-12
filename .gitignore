@@ -45,3 +45,6 @@ Thumbs.db
 *.log
 qdrant_db/
 .tmp.driveupload/
+
+# Local API history
+.agentic-truth/

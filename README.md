@@ -4,6 +4,12 @@
 
 `LangGraph` · `GigaChat` · `Qdrant` · `SymPy` · `Streamlit`
 
+## FastAPI для нового интерфейса
+
+После установки зависимостей запустите `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --workers 1`. Streamlit остаётся отдельным интерфейсом. Для записи в локальный Qdrant используйте один процесс.
+
+[Контракт и примеры](docs/API.md) · [OpenAPI](docs/openapi.json) · [Задание для фронтенда Next.js](docs/FRONTEND_PROMPT.md)
+
 ## Как это устроено
 
 Основной процесс реализован как граф состояний **LangGraph** в [`main.py`](main.py). Узлы обмениваются общим состоянием из [`core/state.py`](core/state.py); **Prover** подключён к основному графу как отдельный подграф. **Tester** запускает сквозные проверки графа отдельно, а не участвует в обработке каждого запроса.
