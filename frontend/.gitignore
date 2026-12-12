@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.check/
+*.tsbuildinfo
+.env*
+!.env.example
+next-env.d.ts
+.vercel/
+
+# Application sources (root ignores Python lib/ directories)
+!/lib/
+
+/local-history.bundle

@@ -1,0 +1,99 @@
+.graph {
+  height: 420px;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.graph.tall {
+  height: 76dvh;
+}
+.graph .react-flow {
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-border-color: var(--hair);
+  --xy-controls-button-background-color-hover: var(--soft);
+  --xy-edge-label-color: var(--ink);
+  --xy-edge-label-background-color: var(--paper);
+}
+.graph .react-flow__node-default {
+  width: 216px;
+  height: 84px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 8px 14px;
+  text-align: left;
+  background: var(--card);
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.graph .react-flow__node-default.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--tint);
+}
+.graph .react-flow__node-default strong {
+  color: var(--accent);
+}
+.graph .react-flow__node-default span {
+  line-height: 1.4;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.graph .react-flow__handle {
+  background: var(--muted);
+  border-color: var(--card);
+}
+.graph .react-flow__edge-textbg {
+  fill: var(--card);
+}
+.graph .react-flow__edge-text {
+  fill: var(--ink);
+  font-size: 13px;
+}
+.nodeInfo {
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  padding: 16px;
+  border-radius: 12px;
+}
+.nodeInfo .row {
+  font-size: 14px;
+}
+.graphPicker select {
+  flex: 1;
+}
+.stepSwitcher {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  gap: 3px;
+  white-space: nowrap;
+}
+.stepSwitcher .icon {
+  border: 1px solid var(--hair);
+  color: var(--ink);
+}
+.stepSwitcher .icon:disabled {
+  opacity: 0.42;
+}
+.stepSwitcher span {
+  min-width: 57px;
+  text-align: center;
+}
+@media (max-width: 500px) {
+  .graphPicker {
+    flex-wrap: wrap;
+  }
+  .graphPicker select {
+    flex-basis: 100%;
+  }
+  .stepSwitcher {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

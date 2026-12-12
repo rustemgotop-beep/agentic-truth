@@ -48,3 +48,10 @@ qdrant_db/
 
 # Local API history
 .agentic-truth/
+
+# Local configuration and deployment tools
+.env.*
+!.env.example
+.vercel/
+*.pem
+*.key

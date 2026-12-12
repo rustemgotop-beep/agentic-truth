@@ -1,0 +1,144 @@
+.progress strong[role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.progress strong[role="status"]::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--tint);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 1px var(--tint);
+  }
+}
+.round {
+  padding: 18px;
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.round h3 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 166px minmax(0, 1fr);
+  align-items: baseline;
+  color: var(--ink);
+}
+.timeline .phase {
+  padding-top: 10px;
+}
+.role,
+.stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.role {
+  font-weight: 550;
+  color: var(--blue);
+}
+.role.Prover {
+  color: var(--accent);
+}
+.role.Skeptic {
+  color: var(--muted);
+}
+.role.Judge {
+  color: var(--green);
+}
+.role svg.lucide {
+  color: inherit;
+}
+.stage {
+  grid-column: 2;
+}
+.stage svg {
+  color: var(--green);
+}
+@media (max-width: 620px) {
+  .timeline li {
+    display: block;
+  }
+  .role {
+    margin-bottom: 5px;
+  }
+  .stage {
+    margin-left: 24px;
+  }
+  .round {
+    padding: 14px;
+  }
+  .progress .secondary {
+    font-size: 12px;
+    padding: 8px;
+    gap: 5px;
+  }
+}
+.verdict > .md {
+  flex-basis: 100%;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.live-decision {
+  margin-top: 12px;
+  border-top: 1px solid var(--hair);
+  padding-top: 10px;
+}
+.answer .round-history {
+  margin-top: 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.round-history summary {
+  padding-block: 10px;
+  color: var(--blue);
+}
+.round-history .stack {
+  gap: 10px;
+}
+.round-history .round > strong {
+  display: block;
+  margin: 6px 0;
+}
+.round-history .md {
+  line-height: 1.45;
+}
+.round-history .fine {
+  margin-top: 6px;
+}
+.versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+}
+.versions > div {
+  min-width: 0;
+  background: var(--card);
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hair);
+}
+.snapshot {
+  border-top: 1px solid var(--hair);
+  margin-block: 10px;
+  padding-top: 8px;
+}
+.snapshot b,
+.versions strong {
+  font-size: 14px;
+  color: var(--muted);
+}
+.check-failed {
+  color: var(--accent);
+}
