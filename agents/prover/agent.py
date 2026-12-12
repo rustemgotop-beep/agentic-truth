@@ -8,6 +8,7 @@ from tools.sympy_verifier import run_model_verification
 from agents.prover.offline import lesson, outline
 from agents.prover.evidence import build_evidence, structured_evidence
 from agents.prover.prompts import PLAN, DRAFT, SYMPY_CODE_PROMPT
+from agents.prover.divisibility import residue_proof
 from agents.prover.direct import calculation_query, power_limit, sine_limit, sine_proof
 from agents.prover.claim import CLAIM, ClaimAnalysis, claim_plan, claim_proof
 from agents.prover.submission import Submission, INSTRUCTION, submission_plan, to_proof
@@ -26,6 +27,10 @@ def decompose_conditions_node(state):
         return dict(plan=submission_plan(query).model_dump(), assumptions=[], revision=False)
     if state.get("task_type") == "find_counterexample":
         return dict(plan=claim_plan(query).model_dump(), assumptions=[], revision=False)
+    if state.get("task_type") == "prove_theorem" and state.get("iteration", 1) == 1:
+        if result := residue_proof(query):
+            plan, _ = result
+            return dict(plan=plan.model_dump(), assumptions=plan.given_assumptions, revision=False)
     request = calculation_query(query).lower()
     direct_request = (state.get("task_type") == "verify_identity"
                       and request.startswith(("вычисли ", "найди производную ", "посчитай "))
@@ -143,7 +148,8 @@ def synthesize_proof_node(state):
                              calculation=calc, depends_on=[], assumptions_used=[], source_ids=[])
             proof = Proof(steps=[step], conclusion=calc.expected, unresolved_goals=[], assessment=result.assessment)
         elif state.get("task_type") == "prove_theorem" and state.get("plan"):
-            proof = draft_theorem(instruction, payload)
+            exact = residue_proof(state["query"]) if state.get("iteration", 1) == 1 else None
+            proof = exact[1] if exact else draft_theorem(instruction, payload)
         else:
             proof = ask(get_gigachat_llm(0.15), Proof, instruction, payload)
         if state.get("revision"):

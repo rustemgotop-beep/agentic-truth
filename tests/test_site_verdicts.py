@@ -61,3 +61,18 @@ class SiteVerdictTests(unittest.TestCase):
         step["verification_type"] = "theorem_application"
         plan["claim"] = lemma
         self.assertTrue(verify_steps(state)["issues"])
+
+    def test_integer_products(self):
+        from agents.prover.divisibility import residue_proof
+        query = "Докажи, что для любого целого числа n произведение n(n+1)(n+2) делится на 6."
+        plan, proof = residue_proof(query)
+        self.assertEqual(proof.assessment, "ACCEPT")
+        self.assertIn("P(5)=210", proof.steps[1].statement)
+        self.assertEqual(verify_steps(dict(plan=plan.model_dump(), proof=proof.model_dump()))["issues"], [])
+        _, wrong = residue_proof(query.replace("6.", "4."))
+        self.assertEqual((wrong.assessment, wrong.counterexample), ("REJECT", "$n=1$"))
+        for case in ("не " + query, query + " И на 7.", query.replace("целого", "вещественного"),
+                     query.replace("6.", "0."), query.replace("+2", "+2.5"), query.replace("n+1", "N+1")):
+            self.assertIsNone(residue_proof(case))
+        result = graph.invoke(dict(query=query))
+        self.assertNotEqual(result.get("verdict"), "ACCEPT")
