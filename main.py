@@ -92,7 +92,7 @@ if __name__ == "__main__":
     final_state = graph.invoke(initial_state)
 
     print("\n" + "="* 80)
-    print("РЕЗУЛЬТАТ РАБОТЫ ТВОЕГО PROVER AGENT (ГРИГОРИЙ КОЦЕНКО):")
+    print("ДОКАЗАТЕЛЬ (PROVER):")
     print("="* 80)
     print(final_state.get("pro_evidence", "Нет данных"))
 
