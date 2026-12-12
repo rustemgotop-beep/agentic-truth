@@ -1,4 +1,5 @@
 import re
+from rag import semantic
 from typing import List, Tuple
 from core.state import SourceChunk
 from core.config import config
@@ -51,22 +52,62 @@ def _context(chunks):
     return "\n\n".join(f"[{i}] {c['source']}\n{c['content']}" for i, c in enumerate(chunks, 1))
 
 
-def retrieve_multi_query_knowledge(queries: List[str], max_total_chunks: int = 4, mode: str = "hybrid") -> Tuple[str, List[SourceChunk]]:
+MODES = ("tfidf", "hybrid", "minilm", "minilm_rrf", "semantic", "fusion")
+
+
+def _rank(query, mode):
+    name = "minilm" if mode.startswith("minilm") else "e5"
+    if mode in ("semantic", "minilm"):
+        return semantic.search(qdrant_store, query, 8, name)
+    hits = qdrant_store.search(query, top_k=4 if mode == "tfidf" else 8)
+    if mode == "tfidf":
+        return hits
+    terms = set(re.findall(r"\w{4,}", query.lower()))
+    for rank, hit in enumerate(hits, 1):
+        title = set(re.findall(r"\w{4,}", hit["theorem"].lower()))
+        hit["weight"] = hit["score"] / rank + 0.3 * len(terms & title) / max(len(terms), 1)
+    hits.sort(key=lambda hit: hit["weight"], reverse=True)
+    if mode == "hybrid":
+        return hits
+    # Reciprocal Rank Fusion. Ранги сопоставимы даже при разных шкалах косинусных оценок.
+    combined = {}
+    for ranking in (hits, semantic.search(qdrant_store, query, 8, name)):
+        for rank, item in enumerate(ranking, 1):
+            record = combined.setdefault(item["id"], dict(item, weight=0.0))
+            record["weight"] += 1 / (2 + rank)
+    return sorted(combined.values(), key=lambda hit: hit["weight"], reverse=True)
+
+
+def retrieve_multi_query_knowledge(queries: List[str], max_total_chunks: int = 4, mode: str = "hybrid",
+                                   *, strict=False) -> Tuple[str, List[SourceChunk]]:
     """Учитываем все подзапросы и отдаём приоритет исходной формулировке."""
+    if mode not in MODES:
+        raise ValueError(f"Неизвестный режим поиска {mode}")
     scores, records = {}, {}
     queries = list(dict.fromkeys(q.strip() for q in queries if q.strip()))[:6]
     for index, query in enumerate(queries):
-        for rank, item in enumerate(qdrant_store.search(query, top_k=8 if mode == "hybrid" else 4), 1):
+        try:
+            ranked = _rank(query, mode)
+        except Exception as exc:
+            if strict or mode in ("tfidf", "hybrid"):
+                raise
+            _, chunks = retrieve_multi_query_knowledge(queries, max_total_chunks, "hybrid", strict=True)
+            for chunk in chunks:
+                chunk["origin"] += f" · резервный TF-IDF ({type(exc).__name__})"
+            return _context(chunks), chunks
+        for rank, item in enumerate(ranked, 1):
             key = item["id"]
             weight = 2 if index == 0 else 1
-            terms = set(re.findall(r"\w{4,}", query.lower()))
-            title = set(re.findall(r"\w{4,}", item["theorem"].lower()))
-            bonus = 0.3 * len(terms & title) / max(len(terms), 1) if mode == "hybrid" else 0
-            scores[key] = scores.get(key, 0) + weight * (item["score"] / rank + bonus)
-            if key not in records or records[key]["score"] < item["score"]:
-                records[key] = item
-    if not records and queries:
+            scores[key] = scores.get(key, 0) + weight * item.get("weight", item["score"] / rank)
+            records.setdefault(key, item)
+    if not records and queries and not strict:
         return retrieve_math_knowledge(queries[0], top_k=max_total_chunks)
     keys = sorted(scores, key=scores.get, reverse=True)[:max_total_chunks]
     chunks = [_chunk(records[key]) for key in keys]
+    for key, chunk in zip(keys, chunks):
+        label = "MiniLM" if mode.startswith("minilm") else "E5"
+        if mode in ("fusion", "minilm_rrf"):
+            chunk["origin"] = f"Qdrant · TF-IDF + {label} · RRF {scores[key]:.3f}"
+        elif mode in ("semantic", "minilm"):
+            chunk["origin"] += f" · {label}"
     return _context(chunks), chunks

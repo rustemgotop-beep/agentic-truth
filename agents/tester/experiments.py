@@ -10,6 +10,7 @@ from agents.tester.suite import FULL_CASES
 from core.contracts import Decision, ask
 from core.llm import get_gigachat_llm
 from rag import retrieve_multi_query_knowledge
+from rag.retriever import MODES
 
 
 def experiment_graph(variant):
@@ -52,7 +53,7 @@ def main():
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--variants", nargs="+", choices=list("ABCDEF"), default=["F"])
     parser.add_argument("--split", choices=["all", "dev", "holdout", "prover"], default="dev")
-    parser.add_argument("--retrieval", choices=["hybrid", "tfidf"], default="hybrid")
+    parser.add_argument("--retrieval", choices=MODES, default="hybrid")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     cases = [c for c in FULL_CASES if args.split in ("all", c["split"]) or

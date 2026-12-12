@@ -10,7 +10,7 @@ from agents.prover.evidence import build_evidence, structured_evidence
 from agents.prover.prompts import PLAN, DRAFT, SYMPY_CODE_PROMPT
 from agents.prover.schemas import ProofPlan, Proof, DirectCalculation, Calculation, ProofStep
 from agents.prover.verification import verify, render
-from rag import qdrant_store
+from rag import qdrant_store, retrieve_multi_query_knowledge
 
 
 class ProverState(State, total=False):
@@ -34,7 +34,8 @@ def decompose_conditions_node(state):
 def retrieve_lemmas(state):
     chunks = list(state.get("retrieved_chunks", []))
     if state.get("variant") != "A" and not state.get("revision"):
-        if chunks and state.get("retrieval", "hybrid") == "hybrid":
+        mode = state.get("retrieval", "hybrid")
+        if chunks and mode in ("hybrid", "fusion", "minilm_rrf"):
             primary = qdrant_store.get_theorem_by_id(chunks[0].get("id")) or {}
             for key in primary.get("dependencies", [])[:3]:
                 item = qdrant_store.get_theorem_by_id(key)
@@ -42,10 +43,14 @@ def retrieve_lemmas(state):
                     chunks.append(dict(id=key, source=item["source"], content=item["content"],
                                        origin="Qdrant · опорная лемма"))
         for lemma in state["plan"]["required_lemmas"][:4]:
-            for item in qdrant_store.search(lemma, top_k=1, min_score=0.15):
+            if mode in ("semantic", "fusion", "minilm", "minilm_rrf"):
+                _, matches = retrieve_multi_query_knowledge([lemma], max_total_chunks=1, mode=mode)
+            else:
+                matches = qdrant_store.search(lemma, top_k=1, min_score=0.15)
+            for item in matches:
                 if item["id"] not in {c.get("id") for c in chunks}:
                     chunks.append(dict(id=item["id"], source=item["source"], content=item["content"],
-                                       origin="Qdrant · лемма"))
+                                       origin=item.get("origin", "Qdrant · лемма")))
     return {"retrieved_chunks": chunks, "context_text": "\n".join(
         f"[{c.get('id')}] {c.get('content')}" for c in chunks)}
 

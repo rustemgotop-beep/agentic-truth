@@ -5,6 +5,7 @@ from main import graph
 from core.config import config
 from agents.tester.metrics import percent
 from rag.qdrant_store import qdrant_store
+from rag.semantic import available
 from agents.tester import run_benchmark_suite, BENCHMARK_CASES
 
 st.set_page_config(
@@ -89,10 +90,18 @@ with st.sidebar:
     st.header("Векторная БД Qdrant")
     stats = qdrant_store.stats()
     st.metric("Материалы в базе", f"{stats['points_count']}")
-    st.metric("Размерность эмбеддингов", f"{stats['vector_dimension']} dims")
+    modes = {"hybrid": "TF-IDF с заголовками", "tfidf": "TF-IDF"}
+    if available("e5"):
+        modes = {"fusion": "TF-IDF + E5", "semantic": "E5", **modes}
+    if available("minilm"):
+        modes.update(minilm="MiniLM", minilm_rrf="TF-IDF + MiniLM")
+    retrieval = st.selectbox("Поиск по материалам", list(modes), format_func=modes.get)
+    st.caption(f"TF-IDF · {stats['vector_dimension']} признаков")
+    if retrieval not in ("hybrid", "tfidf"):
+        st.caption("Локальная модель · 384 измерения · косинусное сходство")
     if stats["read_only"]:
         st.warning("База занята другим процессом. Доступно только чтение.")
-    st.caption("Метрика: Cosine Distance | Char-WB TF-IDF (3-5 n-grams)")
+
 
     st.divider()
     st.subheader("Разделы математики")
@@ -184,7 +193,7 @@ with main_tab1:
         }
         progress = st.empty()
         completed = []
-        output = {"query": query_input}
+        output = {"query": query_input, "retrieval": retrieval}
         for namespace, updates in graph.stream(output.copy(), stream_mode="updates", subgraphs=True):
             for node, change in updates.items():
                 if node in stages:
@@ -208,6 +217,8 @@ with main_tab1:
         }.get(verdict, (st.warning, "Неизвестный результат"))
         display(f"**{verdict}** · {label}")
         st.write(result.get("judge_feedback", ""))
+        if any("резервный TF-IDF" in c.get("origin", "") for c in result.get("retrieved_chunks", [])):
+            st.warning("Семантический поиск недоступен. Использован резервный TF-IDF.")
         if result.get("proof_unavailable"):
             st.info("Доказатель перешёл в учебный режим. Причина — " + result.get("model_error", "нет ответа"))
         if result.get("plan"):
@@ -340,7 +351,7 @@ with main_tab2:
 
     if run_bench_btn:
         with st.spinner(f"Запуск сквозного тестирования {num_cases} академических кейсов..."):
-            st.session_state.benchmark_report = run_benchmark_suite(graph, cases=cases, max_cases=num_cases)
+            st.session_state.benchmark_report = run_benchmark_suite(graph, cases=cases, max_cases=num_cases, retrieval=retrieval)
 
     bench_rep = st.session_state.benchmark_report
     if bench_rep:
@@ -355,6 +366,8 @@ with main_tab2:
         m_col4.metric("Нужный материал найден", percent(m["source_hit_rate"]))
 
         st.divider()
+        if m["retrieval_fallbacks"]:
+            st.warning(f"Переходов на резервный поиск · {m['retrieval_fallbacks']}")
         if not m["model_calls"]:
             st.info("Модель не вызывалась. Эти результаты отражают работу локального режима.")
         st.download_button("Скачать результаты JSON", json.dumps(bench_rep, ensure_ascii=False, indent=2),

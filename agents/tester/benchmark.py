@@ -79,7 +79,9 @@ def run_benchmark_suite(graph, cases=None, max_cases=None, *, variant="F", retri
             checks["clarified"] = bool(out.get("clarification"))
         if verdict == "ACCEPT" and variant in ("E", "F"):
             checks["review"] = bool(ids) and ids == set(out.get("checked_steps", [])) and not out.get("issues")
-        row.update(variant=variant, split=case.get("split"), model_calls=usage.calls,
+        row.update(variant=variant, retrieval=retrieval,
+                   retrieval_fallback=any("резервный TF-IDF" in c.get("origin", "") for c in chunks),
+                   split=case.get("split"), model_calls=usage.calls,
                    tokens=usage.tokens if usage.measured == usage.calls and usage.calls else None,
                    issues=len(out.get("issues", [])),
                    symbolic_matched=sum(r["status"] == "matched" for r in out.get("checks", [])),

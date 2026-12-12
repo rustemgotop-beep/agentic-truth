@@ -62,6 +62,7 @@ class QdrantMathStore:
 
     def _index(self, previous=None):
         self.theorems_registry = [dict(t) for t in MATH_SEED_CORPUS] + self.custom
+        self.semantic_ready = set()
         self._fit_vectorizer()
         if previous == [dict(t, _index_version=2) for t in self.theorems_registry]:
             return
@@ -114,7 +115,7 @@ class QdrantMathStore:
 
     def search(self, query: str, top_k: int = 3, min_score: float = 0.02) -> List[Dict[str, Any]]:
         """
-        Семантический векторный поиск по коллекции теорем Qdrant.
+        Поиск по символьным TF-IDF-векторам по коллекции теорем Qdrant.
         """
         if not query or not query.strip():
             return []
